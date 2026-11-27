@@ -1,0 +1,6 @@
+*.class
+*.patch
+*.txt
+
+build/
+.todo-cli/

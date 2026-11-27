@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Launcher for the CLI To-Do List app.
+# Installed by `make install`, which rewrites __APP_DIR__ below to the
+# absolute path of the project checkout.
+APP_DIR="__APP_DIR__"
+exec java -cp "$APP_DIR/build" Main "$@"
