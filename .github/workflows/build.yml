@@ -46,19 +46,8 @@ jobs:
           cp dist/todo-cli.jar "$STAGE/todo-cli.jar"
           cp readme.md "$STAGE/readme.md"
           cp -r docs "$STAGE/docs"
-          cat > "$STAGE/bin/todo" <<'LAUNCHER'
-          #!/usr/bin/env bash
-          # Launcher for the CLI To-Do List app.
-          # Requires a Java 16+ runtime on PATH -- this bundle does not
-          # include a JVM, by design (no jlink/jpackage runtime image).
-          set -euo pipefail
-          if ! command -v java >/dev/null 2>&1; then
-            echo "error: no 'java' found on PATH. Install a JDK/JRE 16 or newer and try again." >&2
-            exit 1
-          fi
-          DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-          exec java -jar "$DIR/todo-cli.jar" "$@"
-          LAUNCHER
+          cp bin/todo "$STAGE/bin/todo"
+          cp bin/todo.bat "$STAGE/bin/todo.bat"
           chmod +x "$STAGE/bin/todo"
           ( cd dist && tar -czf "todo-cli-${VERSION}.tar.gz" "todo-cli-${VERSION}" )
           ( cd dist && zip -rq "todo-cli-${VERSION}.zip" "todo-cli-${VERSION}" )

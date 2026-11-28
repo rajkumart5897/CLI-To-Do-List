@@ -88,8 +88,8 @@ jobs:
           cp dist/todo-cli.jar "$STAGE/todo-cli.jar"
           cp readme.md "$STAGE/readme.md"
           cp -r docs "$STAGE/docs"
-          cp packaging/bundle-launcher/todo "$STAGE/bin/todo"
-          cp packaging/bundle-launcher/todo.bat "$STAGE/bin/todo.bat"
+          cp bin/todo "$STAGE/bin/todo"
+          cp bin/todo.bat "$STAGE/bin/todo.bat"
           chmod +x "$STAGE/bin/todo"
           ( cd dist && tar -czf "todo-cli-${VERSION}.tar.gz" "todo-cli-${VERSION}" )
           ( cd dist && zip -rq "todo-cli-${VERSION}.zip" "todo-cli-${VERSION}" )
