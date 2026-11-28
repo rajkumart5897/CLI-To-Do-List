@@ -90,6 +90,21 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## Installing a release
+
+Prefer not to build from source? Grab a release bundle from the
+[Releases page](../../releases) — it only needs a Java 16+ runtime on your
+PATH (no JVM is bundled):
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+See [docs/releasing.md](docs/releasing.md) for details, including how
+maintainers cut a release.
+
 ## Documentation
 
 See [`docs/readme.md`](docs/readme.md) for the full command reference,

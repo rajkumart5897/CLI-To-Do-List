@@ -1,0 +1,85 @@
+name: Build
+
+# Compiles the app and packages it as an installable bundle on every push/PR,
+# uploading the results as workflow artifacts. This does NOT publish a
+# GitHub Release — see release.yml for that (triggered manually via `gh`).
+#
+# The bundle requires the end user to have a JDK 16+ runtime on their PATH;
+# no JVM is bundled (no jlink/jpackage runtime image), keeping it small and
+# platform-independent.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 16
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '16'
+
+      - name: Compile sources
+        run: |
+          mkdir -p build
+          javac -d build $(find src -name '*.java')
+
+      - name: Package runnable JAR (no bundled JVM)
+        run: |
+          mkdir -p dist
+          jar --create --file dist/todo-cli.jar --main-class Main -C build .
+
+      - name: Assemble installable bundle
+        run: |
+          VERSION="0.0.0-ci.$(date +%Y%m%d%H%M)+${GITHUB_SHA::7}"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          STAGE="dist/todo-cli-${VERSION}"
+          mkdir -p "$STAGE/bin"
+          cp dist/todo-cli.jar "$STAGE/todo-cli.jar"
+          cp readme.md "$STAGE/readme.md"
+          cp -r docs "$STAGE/docs"
+          cat > "$STAGE/bin/todo" <<'LAUNCHER'
+          #!/usr/bin/env bash
+          # Launcher for the CLI To-Do List app.
+          # Requires a Java 16+ runtime on PATH -- this bundle does not
+          # include a JVM, by design (no jlink/jpackage runtime image).
+          set -euo pipefail
+          if ! command -v java >/dev/null 2>&1; then
+            echo "error: no 'java' found on PATH. Install a JDK/JRE 16 or newer and try again." >&2
+            exit 1
+          fi
+          DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+          exec java -jar "$DIR/todo-cli.jar" "$@"
+          LAUNCHER
+          chmod +x "$STAGE/bin/todo"
+          ( cd dist && tar -czf "todo-cli-${VERSION}.tar.gz" "todo-cli-${VERSION}" )
+          ( cd dist && zip -rq "todo-cli-${VERSION}.zip" "todo-cli-${VERSION}" )
+
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: todo-cli-jar
+          path: dist/todo-cli.jar
+          if-no-files-found: error
+
+      - name: Upload installable bundle (.tar.gz)
+        uses: actions/upload-artifact@v4
+        with:
+          name: todo-cli-bundle-tar-gz
+          path: dist/todo-cli-*.tar.gz
+          if-no-files-found: error
+
+      - name: Upload installable bundle (.zip)
+        uses: actions/upload-artifact@v4
+        with:
+          name: todo-cli-bundle-zip
+          path: dist/todo-cli-*.zip
+          if-no-files-found: error

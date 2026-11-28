@@ -8,4 +8,5 @@ start, see the [top-level readme](../readme.md).
 - [gui.md](gui.md) — the desktop (Swing) GUI, `todo gui`
 - [file-format.md](file-format.md) — the on-disk task file format
 - [project-layout.md](project-layout.md) — source layout and performance notes
+- [releasing.md](releasing.md) — installing a release bundle, CI builds, and cutting a release
 

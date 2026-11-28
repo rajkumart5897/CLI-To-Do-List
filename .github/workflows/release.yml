@@ -1,0 +1,95 @@
+name: Release
+
+# Manual-only: builds the installable bundle and publishes it as a GitHub
+# Release using the `gh` CLI. Nothing runs here on push -- trigger it from
+# the Actions tab ("Run workflow") or from your machine with:
+#
+#   gh workflow run release.yml -f version=v1.0.0
+#
+# See docs/releasing.md for the full walkthrough.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag/version, e.g. v1.0.0"
+        required: true
+        type: string
+      draft:
+        description: "Publish as a draft release"
+        required: false
+        type: boolean
+        default: false
+      prerelease:
+        description: "Mark as a pre-release"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 16
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '16'
+
+      - name: Compile sources
+        run: |
+          mkdir -p build
+          javac -d build $(find src -name '*.java')
+
+      - name: Package runnable JAR (no bundled JVM)
+        run: |
+          mkdir -p dist
+          jar --create --file dist/todo-cli.jar --main-class Main -C build .
+
+      - name: Assemble installable bundle
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          STAGE="dist/todo-cli-${VERSION}"
+          mkdir -p "$STAGE/bin"
+          cp dist/todo-cli.jar "$STAGE/todo-cli.jar"
+          cp readme.md "$STAGE/readme.md"
+          cp -r docs "$STAGE/docs"
+          cat > "$STAGE/bin/todo" <<'LAUNCHER'
+          #!/usr/bin/env bash
+          # Launcher for the CLI To-Do List app.
+          # Requires a Java 16+ runtime on PATH -- this bundle does not
+          # include a JVM, by design (no jlink/jpackage runtime image).
+          set -euo pipefail
+          if ! command -v java >/dev/null 2>&1; then
+            echo "error: no 'java' found on PATH. Install a JDK/JRE 16 or newer and try again." >&2
+            exit 1
+          fi
+          DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+          exec java -jar "$DIR/todo-cli.jar" "$@"
+          LAUNCHER
+          chmod +x "$STAGE/bin/todo"
+          ( cd dist && tar -czf "todo-cli-${VERSION}.tar.gz" "todo-cli-${VERSION}" )
+          ( cd dist && zip -rq "todo-cli-${VERSION}.zip" "todo-cli-${VERSION}" )
+
+      - name: Create GitHub Release via gh CLI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+          DRAFT: ${{ inputs.draft }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          flags=(--title "CLI To-Do List ${VERSION}" --generate-notes)
+          [ "$DRAFT" = "true" ] && flags+=(--draft)
+          [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
+
+          gh release create "$VERSION" \
+            dist/todo-cli.jar \
+            "dist/todo-cli-${VERSION}.tar.gz" \
+            "dist/todo-cli-${VERSION}.zip" \
+            "${flags[@]}"
