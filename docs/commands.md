@@ -88,6 +88,17 @@ todo clear [--done]
 - `todo clear` — deletes **all** tasks.
 - `todo clear --done` — deletes only tasks marked completed.
 
+### `gui`
+
+```
+todo gui
+```
+
+Opens the desktop GUI (a Swing window) instead of running a one-shot
+command. See [gui.md](gui.md) for what it looks like and how it works; it
+reads and writes the same `~/.todo-cli/tasks.csv` as the CLI, so the two
+are interchangeable on the same task list.
+
 ### `help`, `version`
 
 ```

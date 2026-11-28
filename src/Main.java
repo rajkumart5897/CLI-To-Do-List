@@ -19,6 +19,7 @@ import java.util.List;
  *   todo edit <id> [-n|--name "<new name>"] [-p|--priority high|medium|low]
  *                   [-d|--due yyyy-MM-dd] [--no-due]
  *   todo clear [--done]
+ *   todo gui
  *   todo help
  *
  * Global flags:
@@ -46,6 +47,14 @@ public class Main {
 
         String command = args[0].toLowerCase();
         String[] rest = java.util.Arrays.copyOfRange(args, 1, args.length);
+
+        if (command.equals("gui")) {
+            // The GUI owns its own TaskBoard/TaskStorage lifecycle (it loads
+            // at startup and saves after every change), so it's handled
+            // separately from the load-command-save cycle the CLI uses below.
+            TodoGui.launch();
+            return;
+        }
 
         TaskStorage storage = new TaskStorage(TaskStorage.defaultLocation());
         TaskBoard board = new TaskBoard(storage);
@@ -92,7 +101,7 @@ public class Main {
                     break;
                 case "version":
                 case "--version":
-                    System.out.println("todo (CLI-To-Do-List) version 2.0.0");
+                    System.out.println("todo (CLI-To-Do-List) version 2.1.0");
                     break;
                 default:
                     System.err.println("Unknown command: '" + command + "'");
@@ -430,6 +439,7 @@ public class Main {
                 "  todo rm <id>\n" +
                 "  todo edit <id> [-n|--name \"<name>\"] [-p|--priority <p>] [-d|--due <date>] [--no-due]\n" +
                 "  todo clear [--done]\n" +
+                "  todo gui\n" +
                 "  todo help\n" +
                 "  todo version\n\n" +
                 "Global flags:\n" +
@@ -442,7 +452,8 @@ public class Main {
                 "  todo list --json | jq .                    # scripting/other tools\n" +
                 "  todo done 2\n" +
                 "  todo edit 2 -p low --no-due\n" +
-                "  todo clear --done\n\n" +
+                "  todo clear --done\n" +
+                "  todo gui                                   # open the desktop (Swing) GUI\n\n" +
                 "When stdout isn't a terminal (piped/redirected), `list` automatically\n" +
                 "switches to plain, tab-separated, line-delimited output instead of the\n" +
                 "colored table, so it composes cleanly with other tools.\n\n" +

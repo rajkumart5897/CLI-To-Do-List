@@ -6,7 +6,7 @@ JAVA := java
 
 SOURCES := $(wildcard $(SRC_DIR)/*.java)
 
-.PHONY: build run clean install uninstall
+.PHONY: build run run-gui clean install uninstall
 
 build: $(BUILD_DIR)/.compiled
 
@@ -18,6 +18,10 @@ $(BUILD_DIR)/.compiled: $(SOURCES)
 ## Usage: make run ARGS='add "Buy milk" -p high'
 run: build
 	$(JAVA) -cp $(BUILD_DIR) $(MAIN_CLASS) $(ARGS)
+
+## Opens the desktop (Swing) GUI. Needs a display (X11/Wayland).
+run-gui: build
+	$(JAVA) -cp $(BUILD_DIR) $(MAIN_CLASS) gui
 
 clean:
 	rm -rf $(BUILD_DIR)
