@@ -1,0 +1,27 @@
+#!/bin/sh
+# prerm script for todo-cli
+#
+# Same xdg-desktop-menu uninstall calls jpackage's default prerm makes;
+# only difference is "|| true", for the same reason as postinst -- a
+# minimal/headless system without a writable menu directory must not be
+# able to block removal or an upgrade.
+set -e
+
+package_type=deb
+
+case "$1" in
+    remove|upgrade|deconfigure)
+        xdg-desktop-menu uninstall /opt/todo-cli/lib/todo-cli-todo-cli.desktop || true
+        xdg-desktop-menu uninstall /opt/todo-cli/lib/todo-cli-todo-cli-gui.desktop || true
+    ;;
+
+    failed-upgrade)
+    ;;
+
+    *)
+        echo "prerm called with unknown argument \`$1'" >&2
+        exit 1
+    ;;
+esac
+
+exit 0

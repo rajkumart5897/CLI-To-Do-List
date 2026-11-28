@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=todo-cli (CLI)
+Comment=CLI To-Do List (terminal command)
+Exec=/opt/todo-cli/bin/todo-cli
+Icon=/opt/todo-cli/lib/todo-cli.png
+Terminal=false
+NoDisplay=true
+Type=Application
+Categories=Utility

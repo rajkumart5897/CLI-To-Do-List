@@ -1,0 +1,24 @@
+#!/bin/sh
+# postrm script for todo-cli
+#
+# Removes the /usr/bin/todo-cli symlink our postinst override creates.
+# jpackage's default postrm doesn't need to know about it otherwise.
+set -e
+
+package_type=deb
+
+case "$1" in
+    remove|purge)
+        rm -f /usr/bin/todo-cli
+    ;;
+
+    upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
+    ;;
+
+    *)
+        echo "postrm called with unknown argument \`$1'" >&2
+        exit 1
+    ;;
+esac
+
+exit 0

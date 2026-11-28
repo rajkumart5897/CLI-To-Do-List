@@ -1,0 +1,39 @@
+#!/bin/sh
+# postinst script for todo-cli
+#
+# jpackage generates a minimal postinst by default that does nothing on
+# Linux but exit 0 -- everything it installs lives under /opt/todo-cli,
+# with no symlink onto PATH and no desktop-menu registration. This
+# override adds both.
+set -e
+
+package_type=deb
+
+case "$1" in
+    configure)
+        # Symlink the CLI onto PATH first and unconditionally. This is
+        # the actual fix for "todo-cli: command not found" right after
+        # installing: without it, nothing in this package is ever on
+        # PATH. It runs before desktop-menu registration below, and
+        # isn't allowed to be skipped by it, so a quirky/headless menu
+        # system can never leave the package half-installed with no
+        # usable command.
+        ln -sf /opt/todo-cli/bin/todo-cli /usr/bin/todo-cli
+
+        # Desktop-menu registration is best-effort: on a minimal/headless
+        # system without a writable menu directory, xdg-desktop-menu can
+        # fail outright, and that must not abort the whole install.
+        xdg-desktop-menu install /opt/todo-cli/lib/todo-cli-todo-cli.desktop || true
+        xdg-desktop-menu install /opt/todo-cli/lib/todo-cli-todo-cli-gui.desktop || true
+    ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+
+    *)
+        echo "postinst called with unknown argument \`$1'" >&2
+        exit 1
+    ;;
+esac
+
+exit 0

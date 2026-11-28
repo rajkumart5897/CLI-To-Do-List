@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=CLI To-Do List
+Comment=Manage your tasks -- desktop GUI
+Exec=/opt/todo-cli/bin/todo-cli-gui
+Icon=/opt/todo-cli/lib/todo-cli-gui.png
+Terminal=false
+Type=Application
+Categories=Utility

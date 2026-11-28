@@ -56,12 +56,27 @@ run it:
   /usr/local/bin/todo-cli` once to get a plain `todo-cli`.
 - **Linux** (`todo-cli-<version>-linux.deb`) — `sudo apt install
   ./todo-cli-<version>-linux.deb` (or `sudo dpkg -i ...`). This one *does*
-  land on `PATH` — the package symlinks the binary into `/usr/bin`, so
-  `todo-cli help` works right away. Debian packaging convention also
+  land on `PATH` — a `postinst` script symlinks the installed binary
+  (`/opt/todo-cli/bin/todo-cli`) into `/usr/bin`, so `todo-cli help` works
+  right away from a fresh terminal. (jpackage's `.deb` output doesn't do
+  this by itself; the symlink is added by the `postinst`/`postrm` override
+  in [`packaging/linux`](../packaging/linux), which the release workflow
+  points `jpackage --resource-dir` at.) Debian packaging convention also
   doesn't do interactive EULA prompts, so the license is installed as the
   package's copyright/license documentation
   (`/usr/share/doc/todo-cli/copyright` or similar) rather than a step you
   click through.
+
+  The package also adds a desktop/application-menu shortcut named
+  "CLI To-Do List", using the splash-screen image as its icon, that opens
+  the GUI (`todo-cli gui`) directly — built as a second jpackage launcher
+  (see `packaging/linux/todo-cli-gui.properties`) so double-clicking it
+  doesn't just print CLI help into a window with no terminal attached to
+  show it in. The plain `todo-cli` launcher also gets a desktop entry (a
+  side effect of jpackage's `--add-launcher`, with no per-launcher way to
+  opt out), but it's hidden from menus/app grids via `NoDisplay=true`
+  (`packaging/linux/todo-cli.desktop`) since double-clicking it would have
+  that exact same silent-no-terminal problem.
 
 Windows, unlike Linux, does **not** end up on `PATH` either — jpackage has
 no option for that, so a fresh terminal won't recognize `todo-cli` right

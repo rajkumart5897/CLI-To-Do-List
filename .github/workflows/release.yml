@@ -17,6 +17,14 @@ name: Release
 #          ships it as the package's copyright/license documentation
 #          instead, per Linux packaging convention -- Debian policy
 #          discourages a blocking EULA prompt on install).
+#        - Linux additionally gets a packaging/linux resource-dir override
+#          (postinst/postrm/prerm, both .desktop entries, see the
+#          ubuntu-latest matrix entry below for the full why) that
+#          symlinks `todo-cli` onto PATH on install -- without it,
+#          jpackage's .deb leaves everything under /opt/todo-cli with
+#          nothing on PATH -- and adds a second "gui" launcher so the
+#          desktop/menu shortcut opens the GUI directly instead of
+#          silently printing CLI help nowhere visible.
 #        - Windows additionally gets --win-console (required for a CLI
 #          app -- without it jpackage builds a GUI-subsystem exe with no
 #          console I/O at all), --win-dir-chooser (pick the install
@@ -164,7 +172,37 @@ jobs:
           - os: ubuntu-latest
             jpackage_type: deb
             asset_name: todo-cli-${{ github.event.inputs.version }}-linux.deb
-            extra_jpackage_args: ""
+            # --icon: the splash-screen image doubles as the app icon for
+            #   both desktop entries below (it's a wide banner rather than
+            #   a square icon, so it'll look stretched in some app grids,
+            #   but it's the only artwork this project has).
+            # --resource-dir packaging/linux: supplies postinst/postrm/prerm
+            #   (symlinks `todo-cli` onto PATH -- jpackage's .deb doesn't do
+            #   this on its own, which is why a fresh install isn't found by
+            #   the shell -- and makes desktop-menu registration best-effort
+            #   so a headless/minimal box can't block install or removal)
+            #   plus both .desktop overrides below.
+            # --add-launcher todo-cli-gui=...: a second launcher that runs
+            #   `todo-cli gui` directly, so its desktop entry/menu icon
+            #   opens the GUI window instead of printing CLI help into a
+            #   Terminal=false launch where nobody can see it (the original
+            #   "no icon and nothing happened" symptom). Its .desktop
+            #   override (packaging/linux/todo-cli-gui.desktop) gives it the
+            #   friendly name "CLI To-Do List" and is the one meant to be
+            #   used as the desktop shortcut.
+            # The main launcher's own .desktop (packaging/linux/todo-cli.desktop)
+            #   still gets generated and registered -- jpackage does this
+            #   for every launcher once --add-launcher is used, with no
+            #   per-launcher way to opt out -- but is overridden with
+            #   NoDisplay=true so it doesn't show up in menus/app grids next
+            #   to the GUI one and invite the same click-and-nothing-happens
+            #   confusion for the CLI entry point.
+            extra_jpackage_args: >-
+              --icon assets/splash-screen.png
+              --resource-dir packaging/linux
+              --linux-menu-group Utility
+              --linux-app-category utility
+              --add-launcher todo-cli-gui=packaging/linux/todo-cli-gui.properties
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out repository
