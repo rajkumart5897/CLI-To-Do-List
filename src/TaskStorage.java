@@ -13,10 +13,19 @@ import java.util.List;
  * Reads and writes the task list to a simple CSV file on disk.
  *
  * File format (one task per line):
- *   id,done,priority,dueDate,createdAt,"name"
+ *   id,done,priority,dueDate,createdAt,"name","notes"
  *
- * "name" is CSV-quoted so it may safely contain commas; quotes inside the
- * name are escaped by doubling them, per standard CSV convention.
+ * "name" and "notes" are CSV-quoted so they may safely contain commas;
+ * quotes inside either are escaped by doubling them, per standard CSV
+ * convention. "notes" is free-form Markdown and may itself contain line
+ * breaks, which would otherwise split one task across multiple physical
+ * lines; to keep the documented "one task per line" format exactly true,
+ * any real newline in notes is escaped to a literal backslash-n (and any
+ * literal backslash to a doubled backslash) before writing, and reversed
+ * on read -- see {@link #escapeNotes} / {@link #unescapeNotes}.
+ *
+ * Lines written by a version of this app before notes existed have only
+ * six fields; they still load fine, with notes left null.
  */
 public class TaskStorage {
     private final Path file;
@@ -121,11 +130,48 @@ public class TaskStorage {
                 t.getPriority().name(),
                 due,
                 created,
-                quote(t.getName()));
+                quote(t.getName()),
+                quote(escapeNotes(t.getNotes())));
     }
 
     private static String quote(String value) {
         return "\"" + value.replace("\"", "\"\"") + "\"";
+    }
+
+    /** Backslash-escapes real newlines (and backslashes) so notes survive as a single physical line. */
+    private static String escapeNotes(String notes) {
+        if (notes == null) {
+            return "";
+        }
+        return notes.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r");
+    }
+
+    private static String unescapeNotes(String escaped) {
+        if (escaped.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(escaped.length());
+        for (int i = 0; i < escaped.length(); i++) {
+            char c = escaped.charAt(i);
+            if (c == '\\' && i + 1 < escaped.length()) {
+                char next = escaped.charAt(i + 1);
+                if (next == 'n') {
+                    sb.append('\n');
+                    i++;
+                    continue;
+                } else if (next == 'r') {
+                    sb.append('\r');
+                    i++;
+                    continue;
+                } else if (next == '\\') {
+                    sb.append('\\');
+                    i++;
+                    continue;
+                }
+            }
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     private static Task parseLine(String line) {
@@ -141,36 +187,55 @@ public class TaskStorage {
             LocalDate due = dueStr.isBlank() ? null : LocalDate.parse(dueStr, DateTimeFormatter.ISO_LOCAL_DATE);
             LocalDateTime created = LocalDateTime.parse(fields.get(4), DateTimeFormatter.ISO_LOCAL_DATE_TIME);
             String name = fields.get(5);
-            return new Task(id, name, done, priority, due, created);
+            String notes = fields.size() >= 7 ? unescapeNotes(fields.get(6)) : null;
+            return new Task(id, name, done, priority, due, created, notes);
         } catch (Exception e) {
             return null; // skip unreadable lines instead of failing the whole load
         }
     }
 
     /**
-     * Minimal CSV splitter that understands quoted fields (with "" escaping)
-     * for the trailing name column, while the first five columns are plain.
+     * General quoted-CSV row splitter: fields are comma-separated outside
+     * quotes; a field wrapped in double quotes may contain commas, and an
+     * embedded quote is written doubled ({@code ""}), per standard CSV
+     * convention. Unquoted fields (the plain id/done/priority/due/created
+     * columns) parse the same way, so this replaces the old splitter that
+     * only understood quoting on a single trailing column.
      */
     private static List<String> splitCsv(String line) {
         List<String> fields = new ArrayList<>();
         int i = 0;
         int n = line.length();
-        // first 5 plain comma-separated fields
-        for (int col = 0; col < 5; col++) {
-            int comma = line.indexOf(',', i);
-            if (comma < 0) {
-                return fields; // malformed
+        while (i <= n) {
+            StringBuilder field = new StringBuilder();
+            if (i < n && line.charAt(i) == '"') {
+                i++; // opening quote
+                while (i < n) {
+                    char c = line.charAt(i);
+                    if (c == '"') {
+                        if (i + 1 < n && line.charAt(i + 1) == '"') {
+                            field.append('"');
+                            i += 2;
+                        } else {
+                            i++; // closing quote
+                            break;
+                        }
+                    } else {
+                        field.append(c);
+                        i++;
+                    }
+                }
+            } else {
+                while (i < n && line.charAt(i) != ',') {
+                    field.append(line.charAt(i));
+                    i++;
+                }
             }
-            fields.add(line.substring(i, comma));
-            i = comma + 1;
-        }
-        // remaining text is the (possibly quoted) name field
-        String rest = line.substring(i);
-        if (rest.startsWith("\"") && rest.endsWith("\"") && rest.length() >= 2) {
-            String inner = rest.substring(1, rest.length() - 1);
-            fields.add(inner.replace("\"\"", "\""));
-        } else {
-            fields.add(rest);
+            fields.add(field.toString());
+            if (i >= n || line.charAt(i) != ',') {
+                break;
+            }
+            i++; // skip the comma
         }
         return fields;
     }

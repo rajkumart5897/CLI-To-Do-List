@@ -1,11 +1,13 @@
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * CLI To-Do List
@@ -18,6 +20,8 @@ import java.util.List;
  *   todo rm <id>
  *   todo edit <id> [-n|--name "<new name>"] [-p|--priority high|medium|low]
  *                   [-d|--due yyyy-MM-dd] [--no-due]
+ *                   [-m|--notes "<markdown>"] [--no-notes]
+ *   todo show <id>
  *   todo clear [--done]
  *   todo gui
  *   todo help
@@ -32,12 +36,29 @@ import java.util.List;
  * (e.g. `todo list | grep ...`), it instead prints clean, line-delimited,
  * tab-separated text with no color codes or header row, so the output
  * composes naturally with grep/awk/git-hooks/other tools.
+ *
+ * A task's `notes` field holds free-form Markdown, shown by `todo show
+ * <id>` through {@link MarkdownRenderer} (ported from ARKlight's own CLI
+ * Markdown renderer). It looks good either way: with color (a real,
+ * ANSI-capable terminal, `--no-color` not given, `NO_COLOR` unset) it's
+ * styled; otherwise it's still cleanly formatted -- headings, bullets,
+ * and quote markers kept, `**`/`_`/`` ` `` markup stripped rather than
+ * left as literal punctuation -- just without escape codes. `FORCE_COLOR`
+ * and `NO_COLOR` (https://no-color.org) are both honored for notes
+ * rendering, same precedence as `git`/`ripgrep`.
  */
 public class Main {
     private static boolean colorEnabled = true;
     private static boolean jsonOutput = false;
 
     public static void main(String[] args) {
+        // Force UTF-8 regardless of the platform's default charset/locale
+        // (a minimal/POSIX-locale container is a real case, not just a
+        // theoretical one) so MarkdownRenderer's box-drawing/bullet
+        // characters (─, │, •) always print correctly instead of as '?'.
+        System.setOut(new PrintStream(System.out, true, StandardCharsets.UTF_8));
+        System.setErr(new PrintStream(System.err, true, StandardCharsets.UTF_8));
+
         args = stripGlobalFlags(args);
 
         if (args.length == 0) {
@@ -91,6 +112,9 @@ public class Main {
                 case "edit":
                     exitCode = cmdEdit(board, rest);
                     break;
+                case "show":
+                    exitCode = cmdShow(board, rest);
+                    break;
                 case "clear":
                     exitCode = cmdClear(board, rest);
                     break;
@@ -136,6 +160,7 @@ public class Main {
         String name = null;
         Priority priority = Priority.NONE;
         LocalDate due = null;
+        String notes = null;
 
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
@@ -143,6 +168,8 @@ public class Main {
                 priority = Priority.fromString(requireValue(args, ++i, "--priority"));
             } else if (isFlag(a, "-d", "--due")) {
                 due = parseDate(requireValue(args, ++i, "--due"));
+            } else if (isFlag(a, "-m", "--notes")) {
+                notes = requireValue(args, ++i, "--notes");
             } else if (name == null) {
                 name = a;
             } else {
@@ -163,13 +190,13 @@ public class Main {
         }
 
         if (names.isEmpty()) {
-            System.err.println("Usage: todo add \"<task name>\" [-p priority] [-d due-date]");
+            System.err.println("Usage: todo add \"<task name>\" [-p priority] [-d due-date] [-m notes]");
             System.err.println("       or pipe one task name per line via stdin, e.g. echo \"Buy milk\" | todo add");
             return 1;
         }
 
         for (String n : names) {
-            Task task = board.addTask(n, priority, due);
+            Task task = board.addTask(n, priority, due, notes);
             if (jsonOutput) {
                 System.out.println(task.toJson());
             } else {
@@ -260,6 +287,9 @@ public class Main {
             }
             String priority = colorForPriority(t.getPriority());
             String name = t.getIsDone() ? color("90", t.getName()) : t.getName();
+            if (t.hasNotes()) {
+                name = name + " " + color("2", "(notes: todo show " + t.getId() + ")");
+            }
             System.out.printf("%-4d %-4s %-8s %-12s %s%n", t.getId(), check, priority, due, name);
         }
         return 0;
@@ -295,7 +325,8 @@ public class Main {
 
     private static int cmdEdit(TaskBoard board, String[] args) {
         if (args.length == 0) {
-            System.err.println("Usage: todo edit <id> [-n name] [-p priority] [-d due-date] [--no-due]");
+            System.err.println("Usage: todo edit <id> [-n name] [-p priority] [-d due-date] [--no-due]"
+                    + " [-m notes] [--no-notes]");
             return 1;
         }
         int id;
@@ -308,6 +339,8 @@ public class Main {
         Priority priority = null;
         LocalDate due = null;
         boolean clearDue = false;
+        String notes = null;
+        boolean clearNotes = false;
 
         for (int i = 1; i < args.length; i++) {
             String a = args[i];
@@ -319,11 +352,15 @@ public class Main {
                 due = parseDate(requireValue(args, ++i, "--due"));
             } else if (isFlag(a, null, "--no-due")) {
                 clearDue = true;
+            } else if (isFlag(a, "-m", "--notes")) {
+                notes = requireValue(args, ++i, "--notes");
+            } else if (isFlag(a, null, "--no-notes")) {
+                clearNotes = true;
             } else {
                 throw new IllegalArgumentException("Unknown option '" + a + "' for edit.");
             }
         }
-        boolean ok = board.editTask(id, name, priority, due, clearDue);
+        boolean ok = board.editTask(id, name, priority, due, clearDue, notes, clearNotes);
         if (!ok) {
             return reportMissingId(id);
         }
@@ -333,6 +370,64 @@ public class Main {
             System.out.println(color("32", "Updated") + " task #" + id);
         }
         return 0;
+    }
+
+    /** `todo show <id>`: full task detail, with any Markdown notes rendered for the terminal. */
+    private static int cmdShow(TaskBoard board, String[] args) {
+        if (args.length == 0) {
+            System.err.println("Usage: todo show <id>");
+            return 1;
+        }
+        int id;
+        try {
+            id = Integer.parseInt(args[0]);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("'" + args[0] + "' is not a valid task id.");
+        }
+        Optional<Task> found = board.findById(id);
+        if (found.isEmpty()) {
+            return reportMissingId(id);
+        }
+        Task t = found.get();
+
+        if (jsonOutput) {
+            System.out.println(t.toJson());
+            return 0;
+        }
+
+        DateTimeFormatter dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+        DateTimeFormatter createdFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+        System.out.println(color("1", "#" + t.getId() + "  " + t.getName()));
+        System.out.println("Status:   " + (t.getIsDone() ? color("32", "Done") : color("90", "Pending")));
+        System.out.println("Priority: " + colorForPriority(t.getPriority()));
+        String due = t.getDueDate() == null ? "-" : t.getDueDate().format(dateFmt);
+        if (t.isOverdue()) {
+            due = color("31", due + " (overdue)");
+        }
+        System.out.println("Due:      " + due);
+        System.out.println("Created:  " + t.getCreatedAt().format(createdFmt));
+
+        if (t.hasNotes()) {
+            System.out.println();
+            System.out.println(MarkdownRenderer.render(t.getNotes(), markdownColorEnabled()));
+        }
+        return 0;
+    }
+
+    /**
+     * Whether to ANSI-style a task's rendered Markdown notes. FORCE_COLOR/
+     * NO_COLOR (see MarkdownRenderer.colorFromEnvironment) take precedence
+     * over everything else, same as git/ripgrep; otherwise it comes down
+     * to the existing `--no-color` flag and whether stdout is a real
+     * terminal, same as the rest of this app's colored output.
+     */
+    private static boolean markdownColorEnabled() {
+        Boolean fromEnv = MarkdownRenderer.colorFromEnvironment();
+        if (fromEnv != null) {
+            return fromEnv;
+        }
+        return colorEnabled && isTty();
     }
 
     private static int cmdClear(TaskBoard board, String[] args) {
@@ -433,11 +528,14 @@ public class Main {
                 "CLI To-Do List - manage your tasks from the terminal\n\n" +
                 "Usage:\n" +
                 "  todo add \"<name>\" [-p|--priority high|medium|low] [-d|--due yyyy-MM-dd]\n" +
+                "                     [-m|--notes \"<markdown>\"]\n" +
                 "  todo list [-a|--all | -p|--pending | -c|--completed] [--sort priority|due|created]\n" +
+                "  todo show <id>\n" +
                 "  todo done <id>\n" +
                 "  todo undone <id>\n" +
                 "  todo rm <id>\n" +
                 "  todo edit <id> [-n|--name \"<name>\"] [-p|--priority <p>] [-d|--due <date>] [--no-due]\n" +
+                "                 [-m|--notes \"<markdown>\"] [--no-notes]\n" +
                 "  todo clear [--done]\n" +
                 "  todo gui\n" +
                 "  todo help\n" +
@@ -448,15 +546,24 @@ public class Main {
                 "Examples:\n" +
                 "  todo add \"Finish final year project\" -p high -d 2026-12-05\n" +
                 "  echo \"Buy milk\" | todo add -p medium        # read name from stdin\n" +
+                "  todo add \"Plan trip\" -m \"# Itinerary\\n- Flights\\n- Hotel\"\n" +
+                "  todo show 3                                # view a task, with notes rendered\n" +
                 "  todo list --pending --sort due\n" +
                 "  todo list --json | jq .                    # scripting/other tools\n" +
                 "  todo done 2\n" +
-                "  todo edit 2 -p low --no-due\n" +
+                "  todo edit 2 -p low --no-due -m \"**call back** Tuesday\"\n" +
                 "  todo clear --done\n" +
                 "  todo gui                                   # open the desktop (Swing) GUI\n\n" +
                 "When stdout isn't a terminal (piped/redirected), `list` automatically\n" +
                 "switches to plain, tab-separated, line-delimited output instead of the\n" +
                 "colored table, so it composes cleanly with other tools.\n\n" +
+                "A task's notes (-m|--notes) are free-form Markdown, shown by `todo show`\n" +
+                "through a small built-in renderer: headings, bold/italic, inline code,\n" +
+                "links, blockquotes, bullet/numbered lists, and horizontal rules all look\n" +
+                "right whether or not color is active (real terminal, --no-color not set,\n" +
+                "NO_COLOR unset) -- without color the markup is cleanly stripped rather\n" +
+                "than left as literal '#'/'**' characters. FORCE_COLOR and NO_COLOR\n" +
+                "(https://no-color.org) are honored for notes rendering specifically.\n\n" +
                 "Tasks are saved automatically (atomically) to " + TaskStorage.defaultLocation() + "\n" +
                 "(set TODO_CLI_HOME to store them somewhere else instead).");
     }

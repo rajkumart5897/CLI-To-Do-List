@@ -31,10 +31,14 @@ public class TaskBoard {
     }
 
     public Task addTask(String name, Priority priority, java.time.LocalDate dueDate) {
+        return addTask(name, priority, dueDate, null);
+    }
+
+    public Task addTask(String name, Priority priority, java.time.LocalDate dueDate, String notes) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Task name cannot be empty.");
         }
-        Task task = new Task(nextId++, name.trim(), priority, dueDate);
+        Task task = new Task(nextId++, name.trim(), priority, dueDate, notes);
         tasks.add(task);
         return task;
     }
@@ -65,6 +69,11 @@ public class TaskBoard {
 
     public boolean editTask(int id, String newName, Priority newPriority, java.time.LocalDate newDueDate,
                              boolean clearDueDate) {
+        return editTask(id, newName, newPriority, newDueDate, clearDueDate, null, false);
+    }
+
+    public boolean editTask(int id, String newName, Priority newPriority, java.time.LocalDate newDueDate,
+                             boolean clearDueDate, String newNotes, boolean clearNotes) {
         Optional<Task> found = findById(id);
         if (found.isEmpty()) {
             return false;
@@ -80,6 +89,11 @@ public class TaskBoard {
             task.setDueDate(null);
         } else if (newDueDate != null) {
             task.setDueDate(newDueDate);
+        }
+        if (clearNotes) {
+            task.setNotes(null);
+        } else if (newNotes != null) {
+            task.setNotes(newNotes);
         }
         return true;
     }
