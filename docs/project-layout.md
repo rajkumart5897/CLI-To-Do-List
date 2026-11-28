@@ -5,11 +5,6 @@ src/
   Main.java          CLI entry point: argument parsing, commands, help text,
                        TTY/JSON output switching, stdin support for `add`,
                        and dispatch to the GUI for `todo gui`
-<<<<<<< HEAD
-  TodoGui.java         Desktop GUI (Swing): table/toolbar/dialogs over the
-                       same TaskBoard/TaskStorage the CLI uses (docs/gui.md)
-=======
->>>>>>> bd3b0e2 (Adding material gui)
   Task.java           Task model (id, name, done, priority, due date, created)
   TaskBoard.java        In-memory task list: add/remove/edit/filter/sort
   TaskStorage.java       Atomic CSV persistence to ~/.todo-cli/tasks.csv

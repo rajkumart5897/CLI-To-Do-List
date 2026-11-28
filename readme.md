@@ -14,13 +14,9 @@ same task file.
 - TTY-aware output (colored table interactively, clean plain text when
   piped/redirected) plus a `--json` flag for scripting
 - stdin support for adding tasks in bulk
-<<<<<<< HEAD
-- A desktop GUI (`todo gui`) with a modern flat theme, built on Swing — see
-  [docs/gui.md](docs/gui.md)
-=======
 - A desktop GUI (`todo gui`) following Material Design 2, built on Swing
-  with a modular `src/gui/` layout — see [docs/gui.md](docs/gui.md)
->>>>>>> bd3b0e2 (Adding material gui)
+  with light, dark and follow-the-system themes and a modular `src/gui/`
+  layout — see [docs/gui.md](docs/gui.md)
 - Fast, dependency-free startup (Java standard library only)
 
 ## Requirements

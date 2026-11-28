@@ -1,19 +1,29 @@
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.MatteBorder;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableRowSorter;
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
 import java.io.IOException;
+import java.util.List;
 import java.util.Optional;
 
 /**
- * The main application window: a Material 2 "top app bar" (title + live
- * search + filter), a row of contextual text-button actions, a single
- * elevated card holding the task table, a floating action button for
- * adding tasks, and a status bar. It's a thin view over a shared
+ * The main application window: a Material 2 "top app bar" (title, a
+ * segmented show-filter, live search, and the Light/Dark/System theme
+ * toggle), a row of contextual text-button actions, a single elevated
+ * card holding the task table, a floating action button for adding
+ * tasks, and a status bar. It's a thin view over a shared
  * {@link TaskBoard}, which stays the single source of truth and is saved
  * to disk after every mutation.
+ *
+ * <p>Custom-painted pieces read their colors from {@link MaterialTheme}
+ * when they paint; everything given an explicit color (panel backgrounds,
+ * the table) is re-colored by {@link #restyle()}, which runs on every
+ * theme change.
  */
 public final class MainWindow {
     private final TaskBoard board;
@@ -23,7 +33,16 @@ public final class MainWindow {
     private final TableRowSorter<TaskTableModel> sorter;
     private final JLabel statusLabel;
     private final RoundedTextField searchField;
-    private final JComboBox<TaskBoard.Filter> filterCombo;
+    private final SegmentedControl<TaskBoard.Filter> filterControl;
+    private final SegmentedControl<MaterialTheme.Mode> themeToggle;
+
+    // Surfaces that restyle() re-colors when the theme changes.
+    private final JPanel top = new JPanel(new BorderLayout());
+    private final JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 6));
+    private final JPanel statusBar = new JPanel(new BorderLayout());
+    private final JPanel contentWrap = new JPanel(new BorderLayout());
+    private final JLabel titleLabel = new JLabel("To-Do List");
+    private JScrollPane scroll;
 
     public MainWindow(TaskBoard board) {
         this.board = board;
@@ -33,26 +52,31 @@ public final class MainWindow {
         frame.addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent e) { quit(); }
         });
-        frame.getContentPane().setBackground(MaterialTheme.BACKGROUND);
         frame.setLayout(new BorderLayout());
 
         tableModel = new TaskTableModel(board);
-        table = new JTable(tableModel);
+        table = new JTable(tableModel) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                if (getRowCount() == 0) {
+                    paintEmptyState((Graphics2D) g.create(), getVisibleRect());
+                }
+            }
+        };
         sorter = new TableRowSorter<>(tableModel);
         table.setRowSorter(sorter);
 
-        searchField = new RoundedTextField(16, "Search tasks…");
-        filterCombo = buildFilterCombo();
+        searchField = RoundedTextField.search(16, "Search tasks");
+        filterControl = buildFilterControl();
+        themeToggle = buildThemeToggle();
         statusLabel = new JLabel();
-        statusLabel.setForeground(MaterialTheme.ON_SURFACE_MED);
         statusLabel.setFont(MaterialTheme.FONT_CAPTION);
-        statusLabel.setBorder(new EmptyBorder(8, 20, 8, 20));
+        statusLabel.setBorder(new EmptyBorder(8, 24, 12, 24));
 
         styleTable();
         searchField.getDocument().addDocumentListener(new SimpleDocListener(this::applySearch));
 
-        JPanel top = new JPanel(new BorderLayout());
-        top.setBackground(MaterialTheme.BACKGROUND);
         top.add(buildAppBar(), BorderLayout.NORTH);
         top.add(buildActionRow(), BorderLayout.SOUTH);
 
@@ -65,11 +89,16 @@ public final class MainWindow {
         frame.setLocationRelativeTo(null);
 
         installKeyBindings();
+        restyle();
+        MaterialTheme.addChangeListener(this::restyle);
         refresh();
     }
 
     public void show() {
         frame.setVisible(true);
+        // Start with focus on the list, not on whichever control comes first
+        // (which would show a keyboard-focus ring on the filter at startup).
+        SwingUtilities.invokeLater(table::requestFocusInWindow);
     }
 
     // ---- layout: app bar ----
@@ -78,41 +107,41 @@ public final class MainWindow {
         JPanel bar = new JPanel(new BorderLayout()) {
             @Override
             protected void paintComponent(Graphics g) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(MaterialTheme.PRIMARY);
-                g2.fillRect(0, 0, getWidth(), getHeight());
-                // 4dp elevation: a soft shadow along the bottom edge only.
-                for (int i = 0; i < 4; i++) {
-                    g2.setColor(new Color(0, 0, 0, 10 - i * 2));
-                    g2.fillRect(0, getHeight() + i, getWidth(), 1);
-                }
-                g2.dispose();
+                g.setColor(MaterialTheme.SURFACE);
+                g.fillRect(0, 0, getWidth(), getHeight());
+                g.setColor(MaterialTheme.DIVIDER);
+                g.fillRect(0, getHeight() - 1, getWidth(), 1);
             }
         };
         bar.setOpaque(false);
-        bar.setBorder(new EmptyBorder(14, 20, 14, 20));
-        bar.setPreferredSize(new Dimension(0, 64));
+        bar.setBorder(new EmptyBorder(0, 20, 0, 20));
+        bar.setPreferredSize(new Dimension(0, 68));
 
-        JLabel title = new JLabel("To-Do List");
-        title.setForeground(MaterialTheme.ON_PRIMARY);
-        title.setFont(MaterialTheme.FONT_TITLE);
+        titleLabel.setFont(MaterialTheme.FONT_TITLE);
+        JPanel left = new JPanel(new GridBagLayout());
+        left.setOpaque(false);
+        GridBagConstraints lc = new GridBagConstraints();
+        lc.insets = new Insets(0, 0, 0, 12);
+        left.add(new BrandMark(), lc);
+        lc.insets = new Insets(0, 0, 0, 0);
+        left.add(titleLabel, lc);
 
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        JPanel right = new JPanel(new GridBagLayout());
         right.setOpaque(false);
-        filterCombo.setMaximumRowCount(3);
-        right.add(filterCombo);
-        right.add(searchField);
+        GridBagConstraints rc = new GridBagConstraints();
+        rc.insets = new Insets(0, 0, 0, 14);
+        right.add(filterControl, rc);
+        right.add(searchField, rc);
+        rc.insets = new Insets(0, 0, 0, 0);
+        right.add(themeToggle, rc);
 
-        bar.add(title, BorderLayout.WEST);
+        bar.add(left, BorderLayout.WEST);
         bar.add(right, BorderLayout.EAST);
         return bar;
     }
 
     private JComponent buildActionRow() {
-        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 6));
-        row.setBackground(MaterialTheme.BACKGROUND);
-        row.setBorder(new MatteBorder(0, 0, 1, 0, MaterialTheme.DIVIDER));
+        actionRow.setBorder(new EmptyBorder(6, 12, 0, 12));
 
         MaterialButton editBtn = MaterialButton.text("Edit");
         editBtn.addActionListener(e -> openEditDialog());
@@ -123,29 +152,73 @@ public final class MainWindow {
         MaterialButton clearDoneBtn = MaterialButton.text("Clear completed");
         clearDoneBtn.addActionListener(e -> clearCompleted());
 
-        row.add(editBtn);
-        row.add(toggleBtn);
-        row.add(deleteBtn);
-        row.add(clearDoneBtn);
-        return row;
+        actionRow.add(editBtn);
+        actionRow.add(toggleBtn);
+        actionRow.add(deleteBtn);
+        actionRow.add(clearDoneBtn);
+        return actionRow;
     }
 
-    private JComboBox<TaskBoard.Filter> buildFilterCombo() {
-        JComboBox<TaskBoard.Filter> combo = new JComboBox<>(TaskBoard.Filter.values());
-        combo.setRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                                                           boolean isSelected, boolean cellHasFocus) {
-                String label = switch ((TaskBoard.Filter) value) {
-                    case ALL -> "All";
-                    case PENDING -> "Pending";
-                    case DONE -> "Completed";
-                };
-                return super.getListCellRendererComponent(list, label, index, isSelected, cellHasFocus);
-            }
+    private SegmentedControl<TaskBoard.Filter> buildFilterControl() {
+        SegmentedControl<TaskBoard.Filter> control = new SegmentedControl<>(List.of(
+                SegmentedControl.Segment.text(TaskBoard.Filter.ALL, "All"),
+                SegmentedControl.Segment.text(TaskBoard.Filter.PENDING, "Pending"),
+                SegmentedControl.Segment.text(TaskBoard.Filter.DONE, "Completed")), TaskBoard.Filter.ALL);
+        control.setAccessibleName("Show tasks");
+        control.addChangeListener(f -> applySearch());
+        return control;
+    }
+
+    /** Light / Dark / System. Applies the change live and remembers it for next launch. */
+    private SegmentedControl<MaterialTheme.Mode> buildThemeToggle() {
+        SegmentedControl<MaterialTheme.Mode> toggle = new SegmentedControl<>(List.of(
+                SegmentedControl.Segment.icon(MaterialTheme.Mode.LIGHT, SegmentedControl.SUN, "Light theme"),
+                SegmentedControl.Segment.icon(MaterialTheme.Mode.DARK, SegmentedControl.MOON, "Dark theme"),
+                SegmentedControl.Segment.icon(MaterialTheme.Mode.SYSTEM, SegmentedControl.MONITOR,
+                        "Match system theme")), MaterialTheme.getMode());
+        toggle.setAccessibleName("Theme");
+        toggle.addChangeListener(mode -> {
+            MaterialTheme.setMode(mode);
+            GuiSettings.saveThemeMode(mode);
         });
-        combo.addActionListener(e -> applySearch());
-        return combo;
+        return toggle;
+    }
+
+    /** Re-applies every explicitly-set color after a theme change. */
+    private void restyle() {
+        frame.getContentPane().setBackground(MaterialTheme.BACKGROUND);
+        top.setBackground(MaterialTheme.BACKGROUND);
+        actionRow.setBackground(MaterialTheme.BACKGROUND);
+        statusBar.setBackground(MaterialTheme.BACKGROUND);
+        contentWrap.setBackground(MaterialTheme.BACKGROUND);
+        titleLabel.setForeground(MaterialTheme.ON_SURFACE_HIGH);
+        statusLabel.setForeground(MaterialTheme.ON_SURFACE_MED);
+        searchField.restyle();
+
+        scroll.setBackground(MaterialTheme.SURFACE);
+        scroll.getViewport().setBackground(MaterialTheme.SURFACE);
+        table.setBackground(MaterialTheme.SURFACE);
+        table.setForeground(MaterialTheme.ON_SURFACE_HIGH);
+        table.setSelectionBackground(MaterialTheme.SELECTION_TINT);
+        table.setSelectionForeground(MaterialTheme.ON_SURFACE_HIGH);
+        table.getTableHeader().setBackground(MaterialTheme.SURFACE);
+        table.getTableHeader().setForeground(MaterialTheme.ON_SURFACE_MED);
+        table.getTableHeader().setOpaque(true);
+        frame.repaint();
+    }
+
+    private void paintEmptyState(Graphics2D g2, Rectangle area) {
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g2.setFont(MaterialTheme.FONT_BODY);
+        g2.setColor(MaterialTheme.ON_SURFACE_DISABLED);
+        String msg = board.size() == 0
+                ? "No tasks yet. Press + to add your first one."
+                : "No tasks match your search or filter.";
+        FontMetrics fm = g2.getFontMetrics();
+        int x = area.x + (area.width - fm.stringWidth(msg)) / 2;
+        int y = area.y + Math.max(fm.getHeight() * 2, area.height / 3);
+        g2.drawString(msg, x, y);
+        g2.dispose();
     }
 
     // ---- layout: content card + FAB ----
@@ -153,9 +226,10 @@ public final class MainWindow {
     private JComponent buildContent() {
         JPanel card = new ElevatedCard();
         card.setLayout(new BorderLayout());
-        JScrollPane scroll = new JScrollPane(table);
+        scroll = new JScrollPane(table);
+        scroll.setVerticalScrollBar(new ThinScrollBar(JScrollBar.VERTICAL));
+        scroll.setHorizontalScrollBar(new ThinScrollBar(JScrollBar.HORIZONTAL));
         scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getViewport().setBackground(MaterialTheme.SURFACE);
         card.add(scroll, BorderLayout.CENTER);
 
         MaterialButton fab = MaterialButton.fab("Add task");
@@ -170,54 +244,49 @@ public final class MainWindow {
             public void componentResized(ComponentEvent e) {
                 int w = layered.getWidth();
                 int h = layered.getHeight();
-                card.setBounds(16, 16, Math.max(0, w - 32), Math.max(0, h - 32));
-                fab.setBounds(w - 24 - 52, h - 24 - 52, 52, 52);
+                card.setBounds(20, 12, Math.max(0, w - 40), Math.max(0, h - 24));
+                fab.setBounds(w - 20 - 56 - 12, h - 12 - 56 - 12, 56, 56);
             }
         });
 
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.setBackground(MaterialTheme.BACKGROUND);
-        wrap.add(layered, BorderLayout.CENTER);
-        return wrap;
+        contentWrap.add(layered, BorderLayout.CENTER);
+        return contentWrap;
     }
 
     private JComponent buildStatusBar() {
-        JPanel bar = new JPanel(new BorderLayout());
-        bar.setBackground(MaterialTheme.BACKGROUND);
-        bar.setBorder(new MatteBorder(1, 0, 0, 0, MaterialTheme.DIVIDER));
-        bar.add(statusLabel, BorderLayout.WEST);
-        return bar;
+        statusBar.add(statusLabel, BorderLayout.WEST);
+        return statusBar;
     }
 
     // ---- table styling & wiring ----
 
     private void styleTable() {
-        table.setRowHeight(32);
+        table.setRowHeight(40);
         table.setShowGrid(false);
         table.setIntercellSpacing(new Dimension(0, 0));
         table.setFillsViewportHeight(true);
-        table.setSelectionBackground(MaterialTheme.SELECTION_TINT);
-        table.setSelectionForeground(MaterialTheme.ON_SURFACE_HIGH);
-        table.setBackground(MaterialTheme.SURFACE);
         table.setFont(MaterialTheme.FONT_BODY);
-        table.getTableHeader().setFont(MaterialTheme.FONT_BUTTON);
-        table.getTableHeader().setBackground(MaterialTheme.SURFACE);
-        table.getTableHeader().setForeground(MaterialTheme.ON_SURFACE_MED);
-        table.getTableHeader().setBorder(new MatteBorder(0, 0, 1, 0, MaterialTheme.DIVIDER));
-        table.getTableHeader().setPreferredSize(new Dimension(0, 36));
+        table.getTableHeader().setReorderingAllowed(false);
+        table.getTableHeader().setDefaultRenderer(new HeaderRenderer());
+        table.getTableHeader().setPreferredSize(new Dimension(0, 40));
 
         TaskRowRenderer rowRenderer = new TaskRowRenderer(tableModel);
-        table.setDefaultRenderer(Object.class, rowRenderer);
 
-        table.getColumnModel().getColumn(0).setMaxWidth(50);
-        table.getColumnModel().getColumn(0).setPreferredWidth(44);
+        table.getColumnModel().getColumn(0).setMaxWidth(56);
+        table.getColumnModel().getColumn(0).setPreferredWidth(52);
         table.getColumnModel().getColumn(1).setMaxWidth(60);
         table.getColumnModel().getColumn(1).setPreferredWidth(50);
         table.getColumnModel().getColumn(2).setPreferredWidth(380);
         table.getColumnModel().getColumn(3).setPreferredWidth(90);
         table.getColumnModel().getColumn(4).setPreferredWidth(130);
 
-        table.getColumnModel().getColumn(0).setCellEditor(new DefaultCellEditor(new JCheckBox()));
+        // Renderers are set per column, not as the table's default: when the
+        // look and feel is rebuilt for a theme switch, Nimbus's table UI
+        // discards the table's default renderers, but leaves column ones alone.
+        for (int c = 1; c < table.getColumnCount(); c++) {
+            table.getColumnModel().getColumn(c).setCellRenderer(rowRenderer);
+        }
+        table.getColumnModel().getColumn(0).setCellEditor(new DefaultCellEditor(MaterialCheckBox.forTableEditor()));
         table.getColumnModel().getColumn(0).setCellRenderer(new DoneCheckBoxRenderer(rowRenderer));
 
         table.addMouseListener(new MouseAdapter() {
@@ -264,8 +333,7 @@ public final class MainWindow {
 
     private void applySearch() {
         String text = searchField.getText();
-        TaskBoard.Filter filter = (TaskBoard.Filter) filterCombo.getSelectedItem();
-        tableModel.setFilter(filter == null ? TaskBoard.Filter.ALL : filter);
+        tableModel.setFilter(filterControl.getSelectedValue());
         if (text == null || text.isBlank()) {
             sorter.setRowFilter(null);
         } else {
@@ -378,8 +446,10 @@ public final class MainWindow {
         t.start();
     }
 
-    /** A white, rounded, 1dp-elevated surface — the card the task table sits in. */
+    /** The rounded, softly-elevated surface the task table sits in. */
     private static final class ElevatedCard extends JPanel {
+        private static final int ARC = 16;
+
         ElevatedCard() {
             setOpaque(false);
         }
@@ -388,11 +458,74 @@ public final class MainWindow {
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            MaterialTheme.paintElevation(g2, 0, 0, getWidth(), getHeight(), 10, 2);
+            MaterialTheme.paintElevation(g2, 0, 0, getWidth(), getHeight() - 1, ARC, 2);
             g2.setColor(MaterialTheme.SURFACE);
-            g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), ARC, ARC);
             g2.dispose();
             super.paintComponent(g);
+        }
+
+        /** Clips the table to the rounded shape so its corners aren't square. */
+        @Override
+        protected void paintChildren(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.clip(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), ARC, ARC));
+            super.paintChildren(g2);
+            g2.dispose();
+        }
+
+        /** The 1px outline goes on last so the clipped children can't cover it. */
+        @Override
+        public void paint(Graphics g) {
+            super.paint(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            g2.setColor(MaterialTheme.DIVIDER);
+            g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1, getHeight() - 1, ARC, ARC));
+            g2.dispose();
+        }
+    }
+
+    /** Table header: surface-colored, muted label text, a hairline underneath. */
+    private static final class HeaderRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+                                                         boolean hasFocus, int row, int column) {
+            super.getTableCellRendererComponent(table, value, false, false, row, column);
+            setOpaque(true);
+            setBackground(MaterialTheme.SURFACE);
+            setForeground(MaterialTheme.ON_SURFACE_MED);
+            setFont(MaterialTheme.FONT_BUTTON);
+            setHorizontalAlignment(SwingConstants.LEADING);
+            setBorder(BorderFactory.createCompoundBorder(
+                    new MatteBorder(0, 0, 1, 0, MaterialTheme.DIVIDER),
+                    new EmptyBorder(0, 10, 0, 10)));
+            return this;
+        }
+    }
+
+    /** A small rounded primary-colored tile with a check, next to the title. */
+    private static final class BrandMark extends JComponent {
+        BrandMark() {
+            setPreferredSize(new Dimension(32, 32));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            g2.setColor(MaterialTheme.PRIMARY);
+            g2.fillRoundRect(0, 0, 32, 32, 10, 10);
+            g2.setColor(MaterialTheme.ON_PRIMARY);
+            g2.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            Path2D tick = new Path2D.Float();
+            tick.moveTo(9.5, 16.5);
+            tick.lineTo(14, 21);
+            tick.lineTo(22.5, 11.5);
+            g2.draw(tick);
+            g2.dispose();
         }
     }
 }
