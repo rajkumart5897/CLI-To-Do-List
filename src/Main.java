@@ -101,11 +101,7 @@ public class Main {
                     break;
                 case "version":
                 case "--version":
-<<<<<<< HEAD
-                    System.out.println("todo (CLI-To-Do-List) version 2.1.0");
-=======
                     System.out.println("todo (CLI-To-Do-List) version 2.2.0");
->>>>>>> bd3b0e2 (Adding material gui)
                     break;
                 default:
                     System.err.println("Unknown command: '" + command + "'");
