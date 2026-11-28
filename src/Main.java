@@ -457,6 +457,7 @@ public class Main {
                 "When stdout isn't a terminal (piped/redirected), `list` automatically\n" +
                 "switches to plain, tab-separated, line-delimited output instead of the\n" +
                 "colored table, so it composes cleanly with other tools.\n\n" +
-                "Tasks are saved automatically (atomically) to " + TaskStorage.defaultLocation());
+                "Tasks are saved automatically (atomically) to " + TaskStorage.defaultLocation() + "\n" +
+                "(set TODO_CLI_HOME to store them somewhere else instead).");
     }
 }

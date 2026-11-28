@@ -25,8 +25,21 @@ public class TaskStorage {
         this.file = file;
     }
 
-    /** Default location: ~/.todo-cli/tasks.csv */
+    /**
+     * Default location: ~/.todo-cli/tasks.csv.
+     *
+     * A {@code TODO_CLI_HOME} environment variable overrides the directory
+     * (the file is always named {@code tasks.csv} within it). This exists
+     * mainly for native installers / admin-managed machines that want tasks
+     * stored somewhere other than the invoking user's home directory (a
+     * shared drive, a per-app data folder, etc.) without patching the app;
+     * most people never need to set it.
+     */
     public static Path defaultLocation() {
+        String override = System.getenv("TODO_CLI_HOME");
+        if (override != null && !override.isBlank()) {
+            return Path.of(override, "tasks.csv");
+        }
         String home = System.getProperty("user.home", ".");
         return Path.of(home, ".todo-cli", "tasks.csv");
     }

@@ -51,7 +51,9 @@ same task file.
 
 ## Features
 
-- Persistent, atomically-written storage (`~/.todo-cli/tasks.csv`)
+- Persistent, atomically-written storage (`~/.todo-cli/tasks.csv`, or
+  `$TODO_CLI_HOME/tasks.csv` if that's set — see
+  [docs/file-format.md](docs/file-format.md))
 - Priorities, due dates, filtering, and sorting
 - Full editing: rename, reprioritize, reschedule, clear a due date
 - TTY-aware output (colored table interactively, clean plain text when
@@ -102,7 +104,13 @@ cd todo-cli-<version>
 ./bin/todo help          # or: java -jar todo-cli.jar help
 ```
 
-See [docs/releasing.md](docs/releasing.md) for details, including how
+Don't want to deal with a JVM at all? Every release also attaches a native
+installer with its own bundled runtime — `.exe` (Windows), `.pkg` (macOS)
+or `.deb` (Linux) — each a guided install with a license step, no Java
+required.
+
+See [docs/releasing.md](docs/releasing.md) for the full walkthrough of
+both options (including per-OS notes on the native installers) and how
 maintainers cut a release.
 
 ## Documentation

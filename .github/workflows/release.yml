@@ -8,9 +8,27 @@ name: Release
 #      bin/todo.bat) -- small, but needs a Java 16+ runtime already on the
 #      user's PATH. No JVM is bundled here, on purpose.
 #   2. Native installers built with `jpackage` for Windows (.exe), macOS
-#      (.dmg) and Linux (.deb) -- bigger, because each one bundles its own
+#      (.pkg) and Linux (.deb) -- bigger, because each one bundles its own
 #      private, minimal Java runtime via jlink, so the end user needs
-#      nothing pre-installed and can just double-click to install.
+#      nothing pre-installed and can just double-click to install. These
+#      are real guided installs, not just an archive to unpack:
+#        - LICENSE is passed as --license-file, so Windows and macOS show
+#          an accept-the-license step before anything is installed (deb
+#          ships it as the package's copyright/license documentation
+#          instead, per Linux packaging convention -- Debian policy
+#          discourages a blocking EULA prompt on install).
+#        - Windows additionally gets --win-console (required for a CLI
+#          app -- without it jpackage builds a GUI-subsystem exe with no
+#          console I/O at all), --win-dir-chooser (pick the install
+#          folder), --win-menu (Start Menu entry) and --win-shortcut
+#          (desktop shortcut).
+#        - macOS uses .pkg rather than .dmg because only .pkg runs through
+#          Installer.app's actual wizard (with the license step above);
+#          a .dmg is just a disk image you drag to Applications, with no
+#          install steps to attach a license to.
+#      None of this changes where the app stores its data -- still
+#      ~/.todo-cli/tasks.csv (or $TODO_CLI_HOME, see docs/file-format.md)
+#      -- since jpackage installers place the *app*, not its data.
 #
 # Trigger from your machine with the gh CLI:
 #   gh workflow run release.yml -f version=v1.0.0
@@ -119,12 +137,18 @@ jobs:
           - os: windows-latest
             jpackage_type: exe
             asset_name: todo-cli-${{ github.event.inputs.version }}-windows.exe
+            # --win-console: this is a CLI app -- without it jpackage builds
+            # a GUI-subsystem exe with no console I/O, so `todo-cli.exe`
+            # would silently swallow stdout/stdin from a terminal.
+            extra_jpackage_args: --win-console --win-dir-chooser --win-menu --win-shortcut
           - os: macos-latest
-            jpackage_type: dmg
-            asset_name: todo-cli-${{ github.event.inputs.version }}-macos.dmg
+            jpackage_type: pkg
+            asset_name: todo-cli-${{ github.event.inputs.version }}-macos.pkg
+            extra_jpackage_args: ""
           - os: ubuntu-latest
             jpackage_type: deb
             asset_name: todo-cli-${{ github.event.inputs.version }}-linux.deb
+            extra_jpackage_args: ""
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out repository
@@ -171,7 +195,10 @@ jobs:
             --app-version "${{ needs.bundle-and-open-release.outputs.app_version }}" \
             --vendor "Rajkumar A" \
             --description "CLI To-Do List -- manage your tasks from the terminal or a desktop GUI" \
-            --dest installer-out
+            --copyright "Licensed under the Apache License, Version 2.0" \
+            --license-file LICENSE \
+            --dest installer-out \
+            ${{ matrix.extra_jpackage_args }}
 
       - name: Rename installer to its release asset name
         shell: bash
