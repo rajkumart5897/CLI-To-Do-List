@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
-# Launcher for the CLI To-Do List app.
-# Installed by `make install`, which rewrites __APP_DIR__ below to the
-# absolute path of the project checkout.
-APP_DIR="__APP_DIR__"
-exec java -cp "$APP_DIR/build" Main "$@"
+# Launcher for the CLI To-Do List app, as shipped in a release bundle
+# (todo-cli-<version>/bin/todo, next to ../todo-cli.jar).
+#
+# Requires a Java 16+ runtime on PATH -- this bundle does not include a
+# JVM, by design (no jlink/jpackage runtime image). For a self-contained
+# native installer that bundles its own JVM instead, see the platform
+# installers (.exe/.dmg/.deb) attached to the same release.
+set -euo pipefail
+if ! command -v java >/dev/null 2>&1; then
+  echo "error: no 'java' found on PATH. Install a JDK/JRE 16 or newer and try again." >&2
+  exit 1
+fi
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec java -jar "$DIR/todo-cli.jar" "$@"

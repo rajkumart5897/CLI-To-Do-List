@@ -1,11 +1,20 @@
 name: Release
 
-# Manual-only: builds the installable bundle and publishes it as a GitHub
-# Release using the `gh` CLI. Nothing runs here on push -- trigger it from
-# the Actions tab ("Run workflow") or from your machine with:
+# Manual-only: nothing is ever released on push. Builds BOTH installable
+# styles and publishes them together to one GitHub Release via the `gh`
+# CLI:
 #
+#   1. The lightweight bundle (todo-cli.jar + a tar.gz/zip with bin/todo,
+#      bin/todo.bat) -- small, but needs a Java 16+ runtime already on the
+#      user's PATH. No JVM is bundled here, on purpose.
+#   2. Native installers built with `jpackage` for Windows (.exe), macOS
+#      (.dmg) and Linux (.deb) -- bigger, because each one bundles its own
+#      private, minimal Java runtime via jlink, so the end user needs
+#      nothing pre-installed and can just double-click to install.
+#
+# Trigger from your machine with the gh CLI:
 #   gh workflow run release.yml -f version=v1.0.0
-#
+# or from GitHub: Actions -> Release -> Run workflow.
 # See docs/releasing.md for the full walkthrough.
 on:
   workflow_dispatch:
@@ -29,8 +38,13 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  # Builds the lightweight jar/tar.gz/zip bundle and opens the release
+  # (always as a draft at this point, regardless of the `draft` input --
+  # finalize-release below applies the input once every asset is in).
+  bundle-and-open-release:
     runs-on: ubuntu-latest
+    outputs:
+      app_version: ${{ steps.appver.outputs.value }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -51,7 +65,21 @@ jobs:
           mkdir -p dist
           jar --create --file dist/todo-cli.jar --main-class Main -C build .
 
-      - name: Assemble installable bundle
+      - name: Derive a jpackage-safe numeric version
+        id: appver
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          # jpackage's --app-version only accepts dotted integers, e.g.
+          # "1.0.0" -- strip a leading "v" and anything after a
+          # pre-release/build suffix such as "-rc1" or "+sha".
+          APP_VERSION="$(echo "$VERSION" | sed -E 's/^[vV]//; s/[+-].*$//')"
+          if ! [[ "$APP_VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+            APP_VERSION="1.0.0"
+          fi
+          echo "value=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Assemble lightweight bundle
         env:
           VERSION: ${{ inputs.version }}
         run: |
@@ -60,36 +88,124 @@ jobs:
           cp dist/todo-cli.jar "$STAGE/todo-cli.jar"
           cp readme.md "$STAGE/readme.md"
           cp -r docs "$STAGE/docs"
-          cat > "$STAGE/bin/todo" <<'LAUNCHER'
-          #!/usr/bin/env bash
-          # Launcher for the CLI To-Do List app.
-          # Requires a Java 16+ runtime on PATH -- this bundle does not
-          # include a JVM, by design (no jlink/jpackage runtime image).
-          set -euo pipefail
-          if ! command -v java >/dev/null 2>&1; then
-            echo "error: no 'java' found on PATH. Install a JDK/JRE 16 or newer and try again." >&2
-            exit 1
-          fi
-          DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-          exec java -jar "$DIR/todo-cli.jar" "$@"
-          LAUNCHER
+          cp packaging/bundle-launcher/todo "$STAGE/bin/todo"
+          cp packaging/bundle-launcher/todo.bat "$STAGE/bin/todo.bat"
           chmod +x "$STAGE/bin/todo"
           ( cd dist && tar -czf "todo-cli-${VERSION}.tar.gz" "todo-cli-${VERSION}" )
           ( cd dist && zip -rq "todo-cli-${VERSION}.zip" "todo-cli-${VERSION}" )
 
-      - name: Create GitHub Release via gh CLI
+      - name: Open release (always as a draft for now)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "$VERSION" \
+            dist/todo-cli.jar \
+            "dist/todo-cli-${VERSION}.tar.gz" \
+            "dist/todo-cli-${VERSION}.zip" \
+            --title "CLI To-Do List ${VERSION}" \
+            --generate-notes \
+            --draft
+
+  # One native installer per OS, each bundling its own private JVM via
+  # jpackage (which runs jlink under the hood) -- no Java install needed
+  # by the end user. Uploaded onto the draft release opened above.
+  build-native-installers:
+    needs: bundle-and-open-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            jpackage_type: exe
+            asset_name: todo-cli-${{ github.event.inputs.version }}-windows.exe
+          - os: macos-latest
+            jpackage_type: dmg
+            asset_name: todo-cli-${{ github.event.inputs.version }}-macos.dmg
+          - os: ubuntu-latest
+            jpackage_type: deb
+            asset_name: todo-cli-${{ github.event.inputs.version }}-linux.deb
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 16 (includes jpackage)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '16'
+
+      - name: Install WiX Toolset (Windows only, needed by jpackage for .exe)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install wixtoolset -y
+          $wixBin = Get-ChildItem -Path 'C:\Program Files*\WiX Toolset*\bin' -Directory -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $wixBin) { throw "WiX bin directory not found after install" }
+          Add-Content -Path $env:GITHUB_PATH -Value $wixBin
+
+      - name: Compile sources
+        shell: bash
+        run: |
+          mkdir -p build
+          javac -d build $(find src -name '*.java')
+
+      - name: Package runnable JAR
+        shell: bash
+        run: |
+          mkdir -p jpackage-input
+          jar --create --file jpackage-input/todo-cli.jar --main-class Main -C build .
+
+      - name: Run jpackage
+        shell: bash
+        run: |
+          mkdir -p installer-out
+          jpackage \
+            --type "${{ matrix.jpackage_type }}" \
+            --input jpackage-input \
+            --main-jar todo-cli.jar \
+            --main-class Main \
+            --name todo-cli \
+            --app-version "${{ needs.bundle-and-open-release.outputs.app_version }}" \
+            --vendor "Rajkumar A" \
+            --description "CLI To-Do List -- manage your tasks from the terminal or a desktop GUI" \
+            --dest installer-out
+
+      - name: Rename installer to its release asset name
+        shell: bash
+        run: |
+          src="$(find installer-out -maxdepth 1 -type f | head -n 1)"
+          if [ -z "$src" ]; then
+            echo "jpackage produced no installer file" >&2
+            exit 1
+          fi
+          cp "$src" "installer-out/${{ matrix.asset_name }}"
+
+      - name: Upload installer onto the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release upload "$VERSION" "installer-out/${{ matrix.asset_name }}" --repo "${{ github.repository }}"
+
+  # Every asset (lightweight bundle + all three native installers) is now
+  # attached -- apply the draft/prerelease flags the person actually asked
+  # for. The release was a draft throughout so nobody saw a half-built one.
+  finalize-release:
+    needs: [ bundle-and-open-release, build-native-installers ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set final visibility
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
           DRAFT: ${{ inputs.draft }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          flags=(--title "CLI To-Do List ${VERSION}" --generate-notes)
-          [ "$DRAFT" = "true" ] && flags+=(--draft)
-          [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
-
-          gh release create "$VERSION" \
-            dist/todo-cli.jar \
-            "dist/todo-cli-${VERSION}.tar.gz" \
-            "dist/todo-cli-${VERSION}.zip" \
-            "${flags[@]}"
+          gh release edit "$VERSION" \
+            --repo "${{ github.repository }}" \
+            --draft="$DRAFT" \
+            --prerelease="$PRERELEASE"
