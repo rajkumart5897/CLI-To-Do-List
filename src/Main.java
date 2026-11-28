@@ -1,6 +1,10 @@
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -17,10 +21,20 @@ import java.util.List;
  *   todo clear [--done]
  *   todo help
  *
- * Global flag: --no-color disables ANSI colored output.
+ * Global flags:
+ *   --no-color   disable ANSI colored output
+ *   --json       emit machine-readable JSON (one object per line) instead
+ *                of human-oriented text
+ *
+ * Output also auto-adapts to its environment: when stdout is a real
+ * terminal, `list` prints a colored table; when it's piped or redirected
+ * (e.g. `todo list | grep ...`), it instead prints clean, line-delimited,
+ * tab-separated text with no color codes or header row, so the output
+ * composes naturally with grep/awk/git-hooks/other tools.
  */
 public class Main {
     private static boolean colorEnabled = true;
+    private static boolean jsonOutput = false;
 
     public static void main(String[] args) {
         args = stripGlobalFlags(args);
@@ -88,6 +102,9 @@ public class Main {
         } catch (IllegalArgumentException e) {
             System.err.println("Error: " + e.getMessage());
             exitCode = 1;
+        } catch (IOException e) {
+            System.err.println("Error: could not read input (" + e.getMessage() + ")");
+            exitCode = 1;
         }
 
         if (exitCode == 0) {
@@ -106,11 +123,7 @@ public class Main {
 
     // ---- commands ----
 
-    private static int cmdAdd(TaskBoard board, String[] args) {
-        if (args.length == 0) {
-            System.err.println("Usage: todo add \"<task name>\" [-p priority] [-d due-date]");
-            return 1;
-        }
+    private static int cmdAdd(TaskBoard board, String[] args) throws IOException {
         String name = null;
         Priority priority = Priority.NONE;
         LocalDate due = null;
@@ -127,13 +140,46 @@ public class Main {
                 name = name + " " + a; // allow unquoted multi-word names
             }
         }
-        if (name == null || name.isBlank()) {
-            System.err.println("Error: task name is required.");
+
+        // One task name per line, taken either from the command line or,
+        // when no name was given on the command line, from stdin. This lets
+        // the command compose with other tools, e.g.:
+        //   echo "Buy milk" | todo add -p medium
+        //   cat tasks.txt | todo add          # one task per line in the file
+        List<String> names = new ArrayList<>();
+        if (name != null && !name.isBlank()) {
+            names.add(name);
+        } else if (!isTty()) {
+            names.addAll(readLinesFromStdin());
+        }
+
+        if (names.isEmpty()) {
+            System.err.println("Usage: todo add \"<task name>\" [-p priority] [-d due-date]");
+            System.err.println("       or pipe one task name per line via stdin, e.g. echo \"Buy milk\" | todo add");
             return 1;
         }
-        Task task = board.addTask(name, priority, due);
-        System.out.println(color("32", "Added") + " task #" + task.getId() + ": " + task.getName());
+
+        for (String n : names) {
+            Task task = board.addTask(n, priority, due);
+            if (jsonOutput) {
+                System.out.println(task.toJson());
+            } else {
+                System.out.println(color("32", "Added") + " task #" + task.getId() + ": " + task.getName());
+            }
+        }
         return 0;
+    }
+
+    private static List<String> readLinesFromStdin() throws IOException {
+        List<String> lines = new ArrayList<>();
+        BufferedReader reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        String line;
+        while ((line = reader.readLine()) != null) {
+            if (!line.isBlank()) {
+                lines.add(line.trim());
+            }
+        }
+        return lines;
     }
 
     private static int cmdList(TaskBoard board, String[] args) {
@@ -163,6 +209,33 @@ public class Main {
         }
 
         List<Task> tasks = board.getTasks(filter, sort);
+
+        if (jsonOutput) {
+            // JSON Lines: one compact JSON object per task, nothing else.
+            // Empty output on an empty list is intentional and parses cleanly.
+            for (Task t : tasks) {
+                System.out.println(t.toJson());
+            }
+            return 0;
+        }
+
+        if (!isTty()) {
+            // Piped/redirected: plain, tab-separated, line-delimited text
+            // with no header and no ANSI color, so it's easy for other
+            // tools (cut/awk/grep, git hooks, etc.) to consume.
+            DateTimeFormatter isoFmt = DateTimeFormatter.ISO_LOCAL_DATE;
+            for (Task t : tasks) {
+                String due = t.getDueDate() == null ? "" : t.getDueDate().format(isoFmt);
+                System.out.println(String.join("\t",
+                        Integer.toString(t.getId()),
+                        Boolean.toString(t.getIsDone()),
+                        t.getPriority().name(),
+                        due,
+                        t.getName()));
+            }
+            return 0;
+        }
+
         if (tasks.isEmpty()) {
             System.out.println("No tasks to show.");
             return 0;
@@ -187,10 +260,13 @@ public class Main {
         int id = requireId(args, done ? "done" : "undone");
         boolean ok = done ? board.markDone(id) : board.markUndone(id);
         if (!ok) {
-            System.err.println("No task with id " + id);
-            return 1;
+            return reportMissingId(id);
         }
-        System.out.println(color("32", (done ? "Completed" : "Reopened")) + " task #" + id);
+        if (jsonOutput) {
+            System.out.println(Json.object("event", done ? "done" : "undone", "id", id));
+        } else {
+            System.out.println(color("32", (done ? "Completed" : "Reopened")) + " task #" + id);
+        }
         return 0;
     }
 
@@ -198,10 +274,13 @@ public class Main {
         int id = requireId(args, "rm");
         boolean ok = board.removeTask(id);
         if (!ok) {
-            System.err.println("No task with id " + id);
-            return 1;
+            return reportMissingId(id);
         }
-        System.out.println(color("31", "Removed") + " task #" + id);
+        if (jsonOutput) {
+            System.out.println(Json.object("event", "removed", "id", id));
+        } else {
+            System.out.println(color("31", "Removed") + " task #" + id);
+        }
         return 0;
     }
 
@@ -237,32 +316,61 @@ public class Main {
         }
         boolean ok = board.editTask(id, name, priority, due, clearDue);
         if (!ok) {
-            System.err.println("No task with id " + id);
-            return 1;
+            return reportMissingId(id);
         }
-        System.out.println(color("32", "Updated") + " task #" + id);
+        if (jsonOutput) {
+            System.out.println(Json.object("event", "updated", "id", id));
+        } else {
+            System.out.println(color("32", "Updated") + " task #" + id);
+        }
         return 0;
     }
 
     private static int cmdClear(TaskBoard board, String[] args) {
         boolean doneOnly = args.length > 0 && isFlag(args[0], null, "--done");
         int removed = doneOnly ? board.clearCompleted() : board.clearAll();
-        System.out.println(color("31", "Cleared") + " " + removed + " task(s).");
+        if (jsonOutput) {
+            System.out.println(Json.object("event", "cleared", "scope", doneOnly ? "done" : "all", "count", removed));
+        } else {
+            System.out.println(color("31", "Cleared") + " " + removed + " task(s).");
+        }
         return 0;
+    }
+
+    /** Reports a not-found task id, in JSON (to stderr) or plain text as appropriate. */
+    private static int reportMissingId(int id) {
+        if (jsonOutput) {
+            System.err.println(Json.object("error", "No task with id " + id, "id", id));
+        } else {
+            System.err.println("No task with id " + id);
+        }
+        return 1;
     }
 
     // ---- helpers ----
 
     private static String[] stripGlobalFlags(String[] args) {
-        java.util.List<String> kept = new java.util.ArrayList<>();
+        List<String> kept = new ArrayList<>();
         for (String a : args) {
             if (a.equals("--no-color")) {
                 colorEnabled = false;
+            } else if (a.equals("--json")) {
+                jsonOutput = true;
             } else {
                 kept.add(a);
             }
         }
         return kept.toArray(new String[0]);
+    }
+
+    /**
+     * Best-effort detection of an interactive terminal. System.console()
+     * returns null whenever either stream has been redirected or piped,
+     * which is also the standard, dependency-free way to do this in plain
+     * Java (no extra library needed to ask the OS directly).
+     */
+    private static boolean isTty() {
+        return System.console() != null;
     }
 
     private static boolean isFlag(String arg, String shortForm, String longForm) {
@@ -296,7 +404,7 @@ public class Main {
     }
 
     private static String color(String ansiCode, String text) {
-        if (!colorEnabled) {
+        if (!colorEnabled || !isTty()) {
             return text;
         }
         return "\u001B[" + ansiCode + "m" + text + "\u001B[0m";
@@ -325,13 +433,19 @@ public class Main {
                 "  todo help\n" +
                 "  todo version\n\n" +
                 "Global flags:\n" +
-                "  --no-color   disable colored output\n\n" +
+                "  --no-color   disable colored output\n" +
+                "  --json       emit JSON (one object per line) instead of text\n\n" +
                 "Examples:\n" +
                 "  todo add \"Finish final year project\" -p high -d 2026-12-05\n" +
+                "  echo \"Buy milk\" | todo add -p medium        # read name from stdin\n" +
                 "  todo list --pending --sort due\n" +
+                "  todo list --json | jq .                    # scripting/other tools\n" +
                 "  todo done 2\n" +
                 "  todo edit 2 -p low --no-due\n" +
                 "  todo clear --done\n\n" +
-                "Tasks are saved automatically to " + TaskStorage.defaultLocation());
+                "When stdout isn't a terminal (piped/redirected), `list` automatically\n" +
+                "switches to plain, tab-separated, line-delimited output instead of the\n" +
+                "colored table, so it composes cleanly with other tools.\n\n" +
+                "Tasks are saved automatically (atomically) to " + TaskStorage.defaultLocation());
     }
 }

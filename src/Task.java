@@ -69,4 +69,16 @@ public class Task {
     public boolean isOverdue() {
         return !done && dueDate != null && dueDate.isBefore(LocalDate.now());
     }
+
+    /** Compact single-line JSON representation, for --json / machine output. */
+    public String toJson() {
+        return Json.object(
+                "id", id,
+                "name", name,
+                "done", done,
+                "priority", priority.name(),
+                "due", dueDate == null ? null : dueDate.toString(),
+                "createdAt", createdAt.toString(),
+                "overdue", isOverdue());
+    }
 }

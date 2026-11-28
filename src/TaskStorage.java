@@ -2,6 +2,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -48,6 +49,13 @@ public class TaskStorage {
         return tasks;
     }
 
+    /**
+     * Writes the task list atomically: the new content is written to a
+     * sibling temp file first, then swapped into place with a single
+     * filesystem rename. A reader (or a concurrently running `todo`
+     * command) can therefore never observe a partially-written file,
+     * even if this process is killed mid-save.
+     */
     public void save(List<Task> tasks) throws IOException {
         Path parent = file.getParent();
         if (parent != null) {
@@ -57,7 +65,32 @@ public class TaskStorage {
         for (Task t : tasks) {
             sb.append(toLine(t)).append(System.lineSeparator());
         }
-        Files.writeString(file, sb.toString(), StandardCharsets.UTF_8);
+
+        Path tmp = createTempSibling(parent);
+        try {
+            Files.writeString(tmp, sb.toString(), StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                // Some filesystems (e.g. certain network mounts) can't do an
+                // atomic rename; fall back to a plain (non-atomic) replace
+                // rather than failing the whole save.
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp); // no-op once the move above has succeeded
+        }
+    }
+
+    private Path createTempSibling(Path parent) throws IOException {
+        Path dir = parent == null ? Path.of(".") : parent;
+        String prefix = fileNameOrDefault() + ".";
+        return Files.createTempFile(dir, prefix, ".tmp");
+    }
+
+    private String fileNameOrDefault() {
+        Path name = file.getFileName();
+        return name == null ? "tasks" : name.toString();
     }
 
     public Path getFile() {
