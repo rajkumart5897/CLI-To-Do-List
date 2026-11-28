@@ -12,9 +12,9 @@ The directory and file are created automatically on first `add`.
 
 Set the `TODO_CLI_HOME` environment variable to store tasks somewhere else
 instead (the file is still named `tasks.csv`, just inside that directory).
-Most people never need this — it's mainly for a native installer or an
-admin-managed machine that wants app data kept outside the user's home
-directory.
+This is mainly intended for a native installer or an admin-managed
+machine where app data needs to be kept outside the user's home
+directory; the default location is sufficient for a typical install.
 
 **Writes are atomic.** Every save writes the full task list to a temp file
 in the same directory, then swaps it into place with a single filesystem

@@ -152,7 +152,7 @@ hierarchy, so there's no change to how the project is built or run.
 
 ## Requirements
 
-Same as the CLI (JDK 11+), plus a display to show a window on — the GUI
+Same as the CLI (JDK 16+), plus a display to show a window on — the GUI
 won't start in a headless environment (no X server/Wayland session, no
 window manager), e.g. over a plain SSH session without X forwarding or
 inside most CI runners. Use the CLI commands there instead.

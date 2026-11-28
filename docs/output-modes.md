@@ -4,9 +4,9 @@ How `todo`'s output adapts to its environment, and the JSON format used by
 `--json`. For the commands and flags themselves, see
 [commands.md](commands.md).
 
-`todo` is designed to be a good citizen in scripts, git hooks, and pipelines
-as well as a pleasant interactive tool, so its output adapts to how it's
-invoked:
+`todo`'s output is intended to work equally well in scripts, git hooks,
+and pipelines as in interactive use, so its output format adapts to how
+it's invoked:
 
 | Situation                              | `list` output                                             | Other commands (`add`/`done`/`rm`/`edit`/`clear`) |
 |-----------------------------------------|------------------------------------------------------------|----------------------------------------------------|
@@ -15,9 +15,9 @@ invoked:
 | `--json` (either of the above)          | JSON Lines — one task object per line                        | A single JSON Lines event/error object              |
 
 Terminal detection uses `System.console() != null`, the standard
-dependency-free way to do this in plain Java; it's accurate for typical
-interactive-vs-piped/redirected use, though (like any such check) it can't
-distinguish every possible terminal emulation setup perfectly.
+dependency-free way to do this in plain Java. It correctly distinguishes
+an interactive terminal from a pipe or redirect in the common case, but
+is not guaranteed to be accurate for every terminal emulator.
 
 ## Plain (non-interactive, non-JSON) `list` format
 

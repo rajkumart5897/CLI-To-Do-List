@@ -94,9 +94,9 @@ todo gui                                        # or open the desktop GUI
 
 ## Installing a release
 
-Prefer not to build from source? Grab a release bundle from the
-[Releases page](../../releases) — it only needs a Java 16+ runtime on your
-PATH (no JVM is bundled):
+As an alternative to building from source, a release bundle can be
+downloaded from the [Releases page](../../releases). It only needs a
+Java 16+ runtime on the `PATH` (no JVM is bundled):
 
 ```bash
 tar -xzf todo-cli-<version>.tar.gz
@@ -104,10 +104,10 @@ cd todo-cli-<version>
 ./bin/todo help          # or: java -jar todo-cli.jar help
 ```
 
-Don't want to deal with a JVM at all? Every release also attaches a native
-installer with its own bundled runtime — `.exe` (Windows), `.pkg` (macOS)
-or `.deb` (Linux) — each a guided install with a license step, no Java
-required.
+For an install that requires no Java setup at all, every release also
+attaches a native installer with its own bundled runtime — `.exe`
+(Windows), `.pkg` (macOS) or `.deb` (Linux) — each a guided install with
+a license step.
 
 See [docs/releasing.md](docs/releasing.md) for the full walkthrough of
 both options (including per-OS notes on the native installers) and how
