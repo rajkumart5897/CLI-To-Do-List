@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## 安裝發行版
+
+除了從原始碼編譯外，也可以從 [Releases 頁面](../../releases) 下載發行套件，只需要在 `PATH` 中有 Java 16 以上的執行環境即可（未隨附 JVM）：
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+若想完全不需設定 Java 的安裝方式，每個發行版也都附帶了內建自身執行環境的原生安裝程式 — `.exe`（Windows）、`.pkg`（macOS）或 `.deb`（Linux） — 每一種都是含授權同意步驟的引導式安裝。
+
+兩種方式的完整說明（包含各作業系統對原生安裝程式的注意事項），以及維護者如何發布新版本，請參閱 [docs/releasing.md](../releasing.md)。
+
 ## 文件
 
 完整的命令參考、旗標、輸出模式（包含 `--json`）、磁碟檔案格式、結束代碼與專案結構，請參見 [`docs/readme.md`](../readme.md)。

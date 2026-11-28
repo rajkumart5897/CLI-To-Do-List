@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## Instalacja z gotowego wydania
+
+Jako alternatywę dla budowania ze źródeł, można pobrać paczkę wydania ze [strony Releases](../../releases). Wymaga ona jedynie środowiska uruchomieniowego Java 16+ w `PATH` (JVM nie jest dołączone):
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+Dla instalacji niewymagającej żadnej konfiguracji Javy, każde wydanie zawiera także natywny instalator z własnym wbudowanym środowiskiem uruchomieniowym — `.exe` (Windows), `.pkg` (macOS) lub `.deb` (Linux) — każdy jako prowadzona instalacja z krokiem akceptacji licencji.
+
+Zobacz [docs/releasing.md](../releasing.md), aby poznać pełny opis obu opcji (w tym uwagi dotyczące poszczególnych systemów operacyjnych dla instalatorów natywnych) oraz sposób, w jaki maintainerzy wydają nową wersję.
+
 ## Dokumentacja
 
 Pełne odniesienie do poleceń, flag, trybów wyjścia (w tym `--json`), formatu pliku na dysku, kodów wyjścia i struktury projektu znajdziesz w [`docs/readme.md`](../readme.md).

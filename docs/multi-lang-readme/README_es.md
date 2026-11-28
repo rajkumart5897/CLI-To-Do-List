@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## Instalar una versión publicada
+
+Como alternativa a compilar desde el código fuente, se puede descargar un paquete de versión desde la [página de Releases](../../releases). Solo necesita un entorno de ejecución Java 16+ en el `PATH` (no incluye ninguna JVM):
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+Para una instalación que no requiera ninguna configuración de Java, cada versión también incluye un instalador nativo con su propio entorno de ejecución integrado — `.exe` (Windows), `.pkg` (macOS) o `.deb` (Linux) —, cada uno con una instalación guiada y un paso de aceptación de licencia.
+
+Consulta [docs/releasing.md](../releasing.md) para ver la guía completa de ambas opciones (incluidas notas específicas de cada sistema operativo sobre los instaladores nativos) y cómo los mantenedores publican una versión.
+
 ## Documentación
 
 Consulta [`docs/readme.md`](../readme.md) para la referencia completa de comandos, opciones, modos de salida (incluido `--json`), el formato del archivo en disco, los códigos de salida y la estructura del proyecto.

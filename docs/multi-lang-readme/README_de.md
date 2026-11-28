@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## Ein Release installieren
+
+Als Alternative zum Bauen aus dem Quellcode kann ein Release-Bundle von der [Releases-Seite](../../releases) heruntergeladen werden. Dafür wird lediglich eine Java-16+-Laufzeitumgebung im `PATH` benötigt (keine JVM ist enthalten):
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+Für eine Installation ganz ohne Java-Einrichtung bringt jedes Release zusätzlich einen nativen Installer mit eigener gebündelter Laufzeitumgebung mit — `.exe` (Windows), `.pkg` (macOS) oder `.deb` (Linux) —, jeweils eine geführte Installation mit einem Lizenzschritt.
+
+Siehe [docs/releasing.md](../releasing.md) für die vollständige Anleitung zu beiden Varianten (einschließlich betriebssystemspezifischer Hinweise zu den nativen Installern) und wie Maintainer ein Release veröffentlichen.
+
 ## Dokumentation
 
 Die vollständige Befehlsreferenz, Flags, Ausgabemodi (einschließlich `--json`), das Dateiformat auf der Festplatte, Exit-Codes und die Projektstruktur finden Sie in [`docs/readme.md`](../readme.md).

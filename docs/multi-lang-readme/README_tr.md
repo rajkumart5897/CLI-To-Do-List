@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## Bir Sürümü Kurmak
+
+Kaynak koddan derlemeye alternatif olarak, [Releases sayfasından](../../releases) bir sürüm paketi indirilebilir. Bunun için `PATH` üzerinde yalnızca bir Java 16+ çalışma zamanı gerekir (herhangi bir JVM dahil değildir):
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+Java ayarı gerektirmeyen bir kurulum için, her sürümde kendi dahili çalışma zamanına sahip bir yerel yükleyici de bulunur — `.exe` (Windows), `.pkg` (macOS) veya `.deb` (Linux) — her biri lisans onay adımı içeren rehberli bir kurulumdur.
+
+Her iki seçeneğin de tam anlatımı (yerel yükleyiciler için işletim sistemine özgü notlar dahil) ve bakımcıların bir sürümü nasıl yayımladığı için [docs/releasing.md](../releasing.md) sayfasına bakın.
+
 ## Dokümantasyon
 
 Tam komut referansı, bayraklar, çıktı modları (`--json` dahil), disk üzerindeki dosya biçimi, çıkış kodları ve proje yapısı için [`docs/readme.md`](../readme.md) dosyasına bakın.

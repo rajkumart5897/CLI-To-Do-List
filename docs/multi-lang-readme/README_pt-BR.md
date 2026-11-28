@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## Instalando uma release
+
+Como alternativa a compilar a partir do código-fonte, um pacote de release pode ser baixado da [página de Releases](../../releases). É necessário apenas um runtime Java 16+ no `PATH` (nenhuma JVM é incluída):
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+Para uma instalação que não exige nenhuma configuração de Java, toda release também inclui um instalador nativo com seu próprio runtime embutido — `.exe` (Windows), `.pkg` (macOS) ou `.deb` (Linux) — cada um com uma instalação guiada e uma etapa de aceite de licença.
+
+Veja [docs/releasing.md](../releasing.md) para o passo a passo completo das duas opções (incluindo notas específicas de cada sistema operacional sobre os instaladores nativos) e como os mantenedores publicam uma release.
+
 ## Documentação
 
 Veja [`docs/readme.md`](../readme.md) para a referência completa de comandos, flags, modos de saída (incluindo `--json`), o formato do arquivo em disco, códigos de saída e a estrutura do projeto.

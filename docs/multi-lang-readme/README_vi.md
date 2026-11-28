@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## Cài Đặt Một Bản Phát Hành
+
+Thay vì build từ mã nguồn, bạn có thể tải một gói phát hành từ [trang Releases](../../releases). Việc này chỉ cần môi trường chạy Java 16+ trong `PATH` (không kèm theo JVM):
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+Đối với cách cài đặt hoàn toàn không cần thiết lập Java, mỗi bản phát hành còn kèm theo một trình cài đặt gốc (native) có môi trường chạy riêng — `.exe` (Windows), `.pkg` (macOS) hoặc `.deb` (Linux) — mỗi trình cài đặt đều có hướng dẫn từng bước kèm bước chấp nhận giấy phép.
+
+Xem [docs/releasing.md](../releasing.md) để biết hướng dẫn đầy đủ cho cả hai lựa chọn (bao gồm các lưu ý riêng cho từng hệ điều hành về trình cài đặt gốc) và cách những người bảo trì phát hành một phiên bản.
+
 ## Tài Liệu
 
 Xem [`docs/readme.md`](../readme.md) để biết đầy đủ tham chiếu lệnh, cờ, chế độ xuất (bao gồm `--json`), định dạng tệp trên đĩa, mã thoát và cấu trúc dự án.

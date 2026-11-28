@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## Installing a Release
+
+Source code se build karne ke badle, ek release bundle [Releases page](../../releases) se download kiya ja sakta hai. Isay sirf `PATH` par Java 16+ runtime chahiye (koi JVM shamil nahi hai):
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+Aisi installation ke liye jisay Java ki koi bhi setup na chahiye ho, har release ke saath apne bundled runtime wala ek native installer bhi milta hai — `.exe` (Windows), `.pkg` (macOS), ya `.deb` (Linux) — har ek guided installation hai jis mein license accept karne ka step shamil hai.
+
+Dono options ki poori walkthrough (har OS ke native installers ke baare mein alag notes samet) aur maintainers release kaise banate hain, iske liye [docs/releasing.md](../releasing.md) dekhein.
+
 ## Documentation
 
 Mukammal command reference, flags, output modes (`--json` samet), disk par file format, exit codes aur project layout ke liye [`docs/readme.md`](../readme.md) dekhein.

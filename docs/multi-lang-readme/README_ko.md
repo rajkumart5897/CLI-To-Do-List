@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## 릴리스 설치하기
+
+소스에서 빌드하는 대신, [Releases 페이지](../../releases)에서 릴리스 번들을 다운로드할 수도 있습니다. `PATH`에 Java 16+ 런타임만 있으면 됩니다(JVM은 포함되어 있지 않습니다):
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+Java 설정이 전혀 필요 없는 설치를 원한다면, 각 릴리스에는 자체 런타임이 내장된 네이티브 설치 프로그램도 함께 제공됩니다 — `.exe`(Windows), `.pkg`(macOS), `.deb`(Linux) — 각각 라이선스 동의 단계를 포함한 안내형 설치입니다.
+
+두 설치 방법에 대한 전체 안내(네이티브 설치 프로그램에 대한 OS별 참고 사항 포함)와 관리자가 릴리스를 만드는 방법은 [docs/releasing.md](../releasing.md)를 참고하세요.
+
 ## 문서
 
 전체 명령어 참조, 플래그, 출력 모드(`--json` 포함), 디스크 파일 형식, 종료 코드 및 프로젝트 구조는 [`docs/readme.md`](../readme.md)를 참고하세요.

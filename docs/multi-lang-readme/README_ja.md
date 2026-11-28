@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## リリース版のインストール
+
+ソースからビルドする代わりに、[Releasesページ](../../releases) からリリースバンドルをダウンロードすることもできます。必要なのは `PATH` 上のJava 16以降のランタイムだけです（JVMは同梱されていません）：
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+Javaの設定を一切必要としないインストールを望む場合、各リリースには独自のランタイムを同梱したネイティブインストーラーも用意されています — `.exe`（Windows）、`.pkg`（macOS）、`.deb`（Linux） — いずれもライセンス同意の手順を含むガイド付きインストールです。
+
+両方の方法の詳しい手順（ネイティブインストーラーに関するOSごとの注意点を含む）や、メンテナーがリリースを作成する方法については [docs/releasing.md](../releasing.md) を参照してください。
+
 ## ドキュメント
 
 コマンドの全リファレンス、フラグ、出力モード（`--json` を含む）、ディスク上のファイル形式、終了コード、プロジェクト構成については [`docs/readme.md`](../readme.md) を参照してください。

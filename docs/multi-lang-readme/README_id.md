@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## Memasang Rilis
+
+Sebagai alternatif membangun dari kode sumber, paket rilis dapat diunduh dari [halaman Releases](../../releases). Hanya memerlukan runtime Java 16+ di `PATH` (tidak menyertakan JVM apa pun):
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+Untuk pemasangan yang sama sekali tidak memerlukan pengaturan Java, setiap rilis juga menyertakan installer native dengan runtime bawaannya sendiri — `.exe` (Windows), `.pkg` (macOS), atau `.deb` (Linux) — masing-masing berupa instalasi terpandu dengan langkah persetujuan lisensi.
+
+Lihat [docs/releasing.md](../releasing.md) untuk panduan lengkap kedua opsi tersebut (termasuk catatan khusus per OS untuk installer native) dan cara maintainer merilis versi baru.
+
 ## Dokumentasi
 
 Lihat [`docs/readme.md`](../readme.md) untuk referensi perintah lengkap, flag, mode output (termasuk `--json`), format file di disk, kode keluar, dan struktur proyek.

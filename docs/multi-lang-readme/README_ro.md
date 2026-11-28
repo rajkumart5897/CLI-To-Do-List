@@ -83,6 +83,20 @@ todo done 1
 todo gui                                        # or open the desktop GUI
 ```
 
+## Instalarea unei versiuni publicate
+
+Ca alternativă la compilarea din sursă, un pachet de versiune poate fi descărcat din [pagina Releases](../../releases). Este nevoie doar de un runtime Java 16+ în `PATH` (nu este inclus niciun JVM):
+
+```bash
+tar -xzf todo-cli-<version>.tar.gz
+cd todo-cli-<version>
+./bin/todo help          # or: java -jar todo-cli.jar help
+```
+
+Pentru o instalare care nu necesită deloc configurarea Java, fiecare versiune include și un program de instalare nativ cu propriul runtime inclus — `.exe` (Windows), `.pkg` (macOS) sau `.deb` (Linux) — fiecare fiind o instalare ghidată cu un pas de acceptare a licenței.
+
+Consultați [docs/releasing.md](../releasing.md) pentru explicația completă a ambelor opțiuni (inclusiv note specifice fiecărui sistem de operare pentru instalatoarele native) și modul în care responsabilii proiectului publică o versiune.
+
 ## Documentație
 
 Consultă [`docs/readme.md`](../readme.md) pentru referința completă a comenzilor, flag-urilor, modurilor de ieșire (inclusiv `--json`), formatul fișierului de pe disc, codurile de ieșire și structura proiectului.
