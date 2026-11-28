@@ -409,7 +409,7 @@ public final class MainWindow {
     private void deleteSelected() {
         selectedTask().ifPresentOrElse(t -> {
             int confirm = JOptionPane.showConfirmDialog(frame,
-                    "Delete task #" + t.getId() + " “" + t.getName() + "”?",
+                    "Delete task #" + t.getId() + " \"" + t.getName() + "\"?",
                     "Delete task", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (confirm == JOptionPane.YES_OPTION) {
                 board.removeTask(t.getId());

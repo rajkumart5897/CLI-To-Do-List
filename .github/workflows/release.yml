@@ -67,16 +67,16 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 16
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '16'
+          java-version: '17'
 
       - name: Compile sources
         run: |
           mkdir -p build
-          javac -d build $(find src -name '*.java')
+          javac --release 16 -encoding UTF-8 -d build $(find src -name '*.java')
 
       - name: Package runnable JAR (no bundled JVM)
         run: |
@@ -111,6 +111,22 @@ jobs:
           chmod +x "$STAGE/bin/todo"
           ( cd dist && tar -czf "todo-cli-${VERSION}.tar.gz" "todo-cli-${VERSION}" )
           ( cd dist && zip -rq "todo-cli-${VERSION}.zip" "todo-cli-${VERSION}" )
+
+      - name: Clean up a leftover release from a previous attempt at this version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          # Re-running this workflow for a version that failed partway
+          # through (or was re-run on purpose) would otherwise leave a
+          # stale draft and/or its assets behind, which then collides
+          # with this run's "gh release create"/"gh release upload"
+          # calls. Delete any existing release for this tag first so
+          # every run starts from a clean slate. --cleanup-tag removes
+          # the git tag gh release create would otherwise also leave
+          # behind; "|| true" means a first-ever run (nothing to clean
+          # up) isn't treated as a failure.
+          gh release delete "$VERSION" --yes --cleanup-tag || true
 
       - name: Open release (always as a draft for now)
         env:
@@ -154,11 +170,11 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 16 (includes jpackage)
+      - name: Set up JDK 17 (includes jpackage)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '16'
+          java-version: '17'
 
       - name: Install WiX Toolset (Windows only, needed by jpackage for .exe)
         if: runner.os == 'Windows'
@@ -174,7 +190,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p build
-          javac -d build $(find src -name '*.java')
+          javac --release 16 -encoding UTF-8 -d build $(find src -name '*.java')
 
       - name: Package runnable JAR
         shell: bash
@@ -216,7 +232,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
         run: |
-          gh release upload "$VERSION" "installer-out/${{ matrix.asset_name }}" --repo "${{ github.repository }}"
+          gh release upload "$VERSION" "installer-out/${{ matrix.asset_name }}" --repo "${{ github.repository }}" --clobber
 
   # Every asset (lightweight bundle + all three native installers) is now
   # attached -- apply the draft/prerelease flags the person actually asked
