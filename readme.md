@@ -104,6 +104,6 @@ codes, and project layout.
 
 <a href="#top">⬆️ Back to top</a>
 
-Made by Rae ARK
+Made by Rajkumar A
 
 </div>
