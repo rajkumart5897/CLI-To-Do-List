@@ -4,7 +4,10 @@ MAIN_CLASS := Main
 JAVAC := javac
 JAVA := java
 
-SOURCES := $(wildcard $(SRC_DIR)/*.java)
+# Recursive, since the GUI lives in src/gui/ (still the default Java
+# package throughout — this is just source-file organization, not a
+# package hierarchy, so plain directory nesting is all that's needed).
+SOURCES := $(shell find $(SRC_DIR) -name '*.java')
 
 .PHONY: build run run-gui clean install uninstall
 
