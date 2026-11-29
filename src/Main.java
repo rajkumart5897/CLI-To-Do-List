@@ -277,8 +277,12 @@ public class Main {
             return 0;
         }
 
+        // Same FORCE_COLOR/NO_COLOR-aware resolution `show` uses for notes,
+        // so both commands treat color the same way.
+        boolean useColor = shouldColorize();
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-        System.out.printf("%-4s %-4s %-8s %-12s %s%n", "ID", "Done", "Priority", "Due", "Name");
+
+        List<String[]> rows = new ArrayList<>();
         for (Task t : tasks) {
             String check = t.getIsDone() ? color("32", "[x]") : color("90", "[ ]");
             String due = t.getDueDate() == null ? "-" : t.getDueDate().format(fmt);
@@ -286,13 +290,95 @@ public class Main {
                 due = color("31", due + " (overdue)");
             }
             String priority = colorForPriority(t.getPriority());
-            String name = t.getIsDone() ? color("90", t.getName()) : t.getName();
+
+            // A task's name can itself contain Markdown (bold/italic/inline
+            // code/links): render those the same way `todo show` renders
+            // notes, so "**call** mom" actually shows "call" in bold
+            // instead of literal asterisks. A done task is rendered plain
+            // (styleInline(..., false) is guaranteed to emit zero ANSI
+            // codes) and then dimmed as a whole; a pending task's own
+            // inline styling is applied directly -- nesting the two would
+            // let an inner style's RESET cut the outer dim short.
+            String name = t.getIsDone()
+                    ? color("90", MarkdownRenderer.styleInline(t.getName(), false))
+                    : MarkdownRenderer.styleInline(t.getName(), useColor);
             if (t.hasNotes()) {
-                name = name + " " + color("2", "(notes: todo show " + t.getId() + ")");
+                name = name + (useColor ? color("2", " \u270E") : " \u270E");
             }
-            System.out.printf("%-4d %-4s %-8s %-12s %s%n", t.getId(), check, priority, due, name);
+
+            rows.add(new String[] {
+                    Integer.toString(t.getId()), check, priority, due, name
+            });
+        }
+        printBorderedTable(new String[] {"ID", "Done", "Priority", "Due", "Name"}, rows, useColor);
+        if (tasks.stream().anyMatch(Task::hasNotes)) {
+            System.out.println(color("2", "\u270E marks a task with notes -- see them with: todo show <id>"));
         }
         return 0;
+    }
+
+    /**
+     * Prints a box-drawn table (header + rows), column widths sized to
+     * content. Drawn with Unicode box-drawing characters rather than
+     * plain padded columns so the table has real visual structure even
+     * with no ANSI color at all (--no-color, NO_COLOR, or just a plain
+     * terminal) -- the same "still looks good without color" standard
+     * MarkdownRenderer's notes rendering holds itself to. {@code header}
+     * and plain cell text are measured with {@code String.length()};
+     * {@code rows}' cells may already carry ANSI styling (color/priority/
+     * name), so those are measured with {@link MarkdownRenderer#visibleLength}
+     * instead, the same way MarkdownRenderer sizes its own table columns.
+     */
+    private static void printBorderedTable(String[] header, List<String[]> rows, boolean color) {
+        int cols = header.length;
+        int[] widths = new int[cols];
+        for (int c = 0; c < cols; c++) {
+            widths[c] = header[c].length();
+        }
+        for (String[] row : rows) {
+            for (int c = 0; c < cols; c++) {
+                widths[c] = Math.max(widths[c], MarkdownRenderer.visibleLength(row[c]));
+            }
+        }
+
+        String border = color ? "\u001B[2m" : "";
+        String reset = color ? "\u001B[0m" : "";
+        System.out.println(border + hLine(widths, "┌", "┬", "┐") + reset);
+
+        StringBuilder headerLine = new StringBuilder(border + "│ " + reset);
+        for (int c = 0; c < cols; c++) {
+            String cell = color ? "\u001B[1m" + header[c] + "\u001B[0m" : header[c];
+            headerLine.append(padRight(cell, widths[c], header[c].length()));
+            headerLine.append(c < cols - 1 ? border + " │ " + reset : "");
+        }
+        headerLine.append(border).append(" │").append(reset);
+        System.out.println(headerLine);
+        System.out.println(border + hLine(widths, "├", "┼", "┤") + reset);
+
+        for (String[] row : rows) {
+            StringBuilder line = new StringBuilder(border + "│ " + reset);
+            for (int c = 0; c < cols; c++) {
+                line.append(padRight(row[c], widths[c], MarkdownRenderer.visibleLength(row[c])));
+                line.append(c < cols - 1 ? border + " │ " + reset : "");
+            }
+            line.append(border).append(" │").append(reset);
+            System.out.println(line);
+        }
+        System.out.println(border + hLine(widths, "└", "┴", "┘") + reset);
+    }
+
+    private static String hLine(int[] widths, String left, String mid, String right) {
+        StringBuilder sb = new StringBuilder(left);
+        for (int c = 0; c < widths.length; c++) {
+            sb.append("─".repeat(widths[c] + 2));
+            sb.append(c < widths.length - 1 ? mid : right);
+        }
+        return sb.toString();
+    }
+
+    private static String padRight(String text, int width, int visibleLen) {
+        int pad = Math.max(width - visibleLen, 0);
+        return text + " ".repeat(pad);
     }
 
     private static int cmdDone(TaskBoard board, String[] args, boolean done) {
@@ -398,7 +484,15 @@ public class Main {
         DateTimeFormatter dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd");
         DateTimeFormatter createdFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-        System.out.println(color("1", "#" + t.getId() + "  " + t.getName()));
+        // The ID and the (possibly Markdown-styled) name are each wrapped
+        // in their own self-contained ANSI span rather than one span
+        // nested inside the other: a style embedded in the name (e.g.
+        // "**bold**") carries its own RESET, which would otherwise cut an
+        // outer bold short partway through the line.
+        boolean useColor = shouldColorize();
+        String idPart = color("1", "#" + t.getId());
+        String styledName = MarkdownRenderer.styleInline(t.getName(), useColor);
+        System.out.println(idPart + "  " + styledName);
         System.out.println("Status:   " + (t.getIsDone() ? color("32", "Done") : color("90", "Pending")));
         System.out.println("Priority: " + colorForPriority(t.getPriority()));
         String due = t.getDueDate() == null ? "-" : t.getDueDate().format(dateFmt);
@@ -410,24 +504,9 @@ public class Main {
 
         if (t.hasNotes()) {
             System.out.println();
-            System.out.println(MarkdownRenderer.render(t.getNotes(), markdownColorEnabled()));
+            System.out.println(MarkdownRenderer.render(t.getNotes(), shouldColorize()));
         }
         return 0;
-    }
-
-    /**
-     * Whether to ANSI-style a task's rendered Markdown notes. FORCE_COLOR/
-     * NO_COLOR (see MarkdownRenderer.colorFromEnvironment) take precedence
-     * over everything else, same as git/ripgrep; otherwise it comes down
-     * to the existing `--no-color` flag and whether stdout is a real
-     * terminal, same as the rest of this app's colored output.
-     */
-    private static boolean markdownColorEnabled() {
-        Boolean fromEnv = MarkdownRenderer.colorFromEnvironment();
-        if (fromEnv != null) {
-            return fromEnv;
-        }
-        return colorEnabled && isTty();
     }
 
     private static int cmdClear(TaskBoard board, String[] args) {
@@ -508,10 +587,26 @@ public class Main {
     }
 
     private static String color(String ansiCode, String text) {
-        if (!colorEnabled || !isTty()) {
+        if (!shouldColorize()) {
             return text;
         }
         return "\u001B[" + ansiCode + "m" + text + "\u001B[0m";
+    }
+
+    /**
+     * Whether to emit ANSI codes anywhere in this app's output.
+     * FORCE_COLOR/NO_COLOR (https://no-color.org) take precedence over
+     * everything else, same precedence git/ripgrep use; otherwise it
+     * comes down to the existing --no-color flag and whether stdout is a
+     * real terminal. One policy for all colored output (the add/done/rm/
+     * list/show messages alike) rather than two slightly different ones.
+     */
+    private static boolean shouldColorize() {
+        Boolean fromEnv = MarkdownRenderer.colorFromEnvironment();
+        if (fromEnv != null) {
+            return fromEnv;
+        }
+        return colorEnabled && isTty();
     }
 
     private static String colorForPriority(Priority p) {

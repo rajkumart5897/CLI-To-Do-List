@@ -276,7 +276,7 @@ public final class MarkdownRenderer {
      * With {@code color=false} this still removes all the markup; it just
      * renders each span as plain text instead of wrapping it in ANSI.
      */
-    private static String styleInline(String text, boolean color) {
+    public static String styleInline(String text, boolean color) {
         List<String> placeholders = new ArrayList<>();
 
         text = replaceAll(INLINE_CODE, text, m -> {
@@ -317,8 +317,14 @@ public final class MarkdownRenderer {
 
     // ---- wrapping ----
 
-    /** On-screen column width of (possibly already-styled) text: ANSI SGR codes are zero-width. */
-    private static int visibleLength(String text) {
+    /**
+     * On-screen column width of (possibly already-styled) text: ANSI SGR
+     * codes are zero-width. Public so other renderers in this app (e.g.
+     * Main's bordered task table) can size/pad columns of already-styled
+     * cells correctly, the same way this class does for headings/quotes/
+     * lists internally.
+     */
+    public static int visibleLength(String text) {
         return ANSI_ESCAPE.matcher(text).replaceAll("").length();
     }
 
