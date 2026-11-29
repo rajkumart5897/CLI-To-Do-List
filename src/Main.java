@@ -200,7 +200,12 @@ public class Main {
             if (jsonOutput) {
                 System.out.println(task.toJson());
             } else {
-                System.out.println(color("32", "Added") + " task #" + task.getId() + ": " + task.getName());
+                // "Added" and the styled name are independent spans, not
+                // nested, for the same reason list/show keep theirs
+                // independent: a style inside the name carries its own
+                // RESET, which would cut an outer span short otherwise.
+                System.out.println(color("32", "Added") + " task #" + task.getId() + ": "
+                        + MarkdownRenderer.styleInline(task.getName(), shouldColorize()));
             }
         }
         return 0;
