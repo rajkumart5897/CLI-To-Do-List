@@ -9,7 +9,15 @@ src/
   TaskBoard.java        In-memory task list: add/remove/edit/filter/sort
   TaskStorage.java       Atomic CSV persistence to ~/.todo-cli/tasks.csv
   Priority.java           Priority enum (HIGH/MEDIUM/LOW/NONE)
-  Json.java                Minimal dependency-free JSON writer
+  Json.java                Minimal dependency-free JSON reader/writer, also
+                       used to parse OAuth device-code/token/userinfo replies
+  Settings.java             `todo config get/set/unset/list` key/value store
+  FilePermissions.java        Best-effort owner-only perms for sensitive files
+  OAuthProvider.java            Google/GitHub endpoints + RFC 8628 device flow
+  AuthSession.java                 `todo auth login/logout/status`, and which
+                       per-identity tasks.csv is currently active
+  LegalText.java                     `todo privacy` / `todo terms` text (kept
+                       in sync with docs/privacy.md / docs/terms.md)
   gui/                 Desktop GUI (Swing, Material Design 2) — one file per
                        concern; see docs/gui.md for the full breakdown and
                        TodoGui.java for the entry point Main dispatches to

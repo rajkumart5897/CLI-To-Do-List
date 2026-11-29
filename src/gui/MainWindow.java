@@ -354,7 +354,7 @@ public final class MainWindow {
         long pending = board.getTasks(TaskBoard.Filter.PENDING, TaskBoard.Sort.NONE).size();
         long done = board.getTasks(TaskBoard.Filter.DONE, TaskBoard.Sort.NONE).size();
         statusLabel.setText(String.format("%d pending · %d completed · %d total      Saved to %s",
-                pending, done, board.size(), TaskStorage.defaultLocation()));
+                pending, done, board.size(), AuthSession.currentTaskFile()));
     }
 
     private void persist() {

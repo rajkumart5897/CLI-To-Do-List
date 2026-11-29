@@ -15,7 +15,10 @@ public final class TodoGui {
     public static void launch() {
         MaterialTheme.apply(GuiSettings.loadThemeMode());
 
-        TaskStorage storage = new TaskStorage(TaskStorage.defaultLocation());
+        // Same file the CLI uses -- AuthSession.currentTaskFile() falls back
+        // to TaskStorage.defaultLocation() when nobody is logged in, so the
+        // GUI and CLI always agree on one task list for the active identity.
+        TaskStorage storage = new TaskStorage(AuthSession.currentTaskFile());
         TaskBoard board = new TaskBoard(storage);
         try {
             board.load();

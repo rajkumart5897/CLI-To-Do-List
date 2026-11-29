@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -23,6 +24,10 @@ import java.util.Optional;
  *                   [-m|--notes "<markdown>"] [--no-notes]
  *   todo show <id>
  *   todo clear [--done]
+ *   todo config get|set|unset|list [<key>] [<value>]
+ *   todo auth login <google|github> | logout | status
+ *   todo privacy
+ *   todo terms
  *   todo gui
  *   todo help
  *
@@ -77,7 +82,46 @@ public class Main {
             return;
         }
 
-        TaskStorage storage = new TaskStorage(TaskStorage.defaultLocation());
+        // config/auth/privacy/terms don't touch the task list at all, so
+        // they're handled before TaskStorage/TaskBoard are even created,
+        // the same way 'gui' is above.
+        if (command.equals("config")) {
+            int exitCode;
+            try {
+                exitCode = cmdConfig(rest);
+            } catch (IllegalArgumentException e) {
+                System.err.println("Error: " + e.getMessage());
+                exitCode = 1;
+            } catch (IOException e) {
+                System.err.println("Error: could not save config (" + e.getMessage() + ")");
+                exitCode = 1;
+            }
+            if (exitCode != 0) {
+                System.exit(exitCode);
+            }
+            return;
+        }
+        if (command.equals("auth")) {
+            int exitCode = cmdAuth(rest);
+            if (exitCode != 0) {
+                System.exit(exitCode);
+            }
+            return;
+        }
+        if (command.equals("privacy")) {
+            System.out.println(LegalText.PRIVACY);
+            return;
+        }
+        if (command.equals("terms")) {
+            System.out.println(LegalText.TERMS);
+            return;
+        }
+
+        // Which file tasks are read from/saved to depends on whether
+        // 'todo auth login' has been run -- AuthSession.currentTaskFile()
+        // falls back to TaskStorage.defaultLocation() when nobody is
+        // logged in, so this is a no-op for the common, anonymous case.
+        TaskStorage storage = new TaskStorage(AuthSession.currentTaskFile());
         TaskBoard board = new TaskBoard(storage);
 
         try {
@@ -525,6 +569,141 @@ public class Main {
         return 0;
     }
 
+    /**
+     * {@code todo config get/set/unset/list <key> [value]}: thin CLI wrapper
+     * around {@link Settings}. Deliberately git-config-like: {@code get} on
+     * a missing key exits 1 with no output (so it composes in scripts,
+     * e.g. {@code if todo config get auth.google.clientId >/dev/null; then ...}),
+     * and {@code list} prints every known key, sorted.
+     */
+    private static int cmdConfig(String[] args) throws IOException {
+        if (args.length == 0) {
+            System.err.println("Usage: todo config get <key> | set <key> <value> | unset <key> | list");
+            return 1;
+        }
+        Settings settings = Settings.load();
+        String sub = args[0].toLowerCase();
+        String[] rest = java.util.Arrays.copyOfRange(args, 1, args.length);
+
+        switch (sub) {
+            case "get": {
+                if (rest.length == 0) {
+                    System.err.println("Usage: todo config get <key>");
+                    return 1;
+                }
+                Optional<String> value = settings.get(rest[0]);
+                if (value.isEmpty()) {
+                    if (jsonOutput) {
+                        System.err.println(Json.object("error", "No such key '" + rest[0] + "'."));
+                    }
+                    return 1;
+                }
+                System.out.println(jsonOutput ? Json.object(rest[0], value.get()) : value.get());
+                return 0;
+            }
+            case "set": {
+                if (rest.length < 2) {
+                    System.err.println("Usage: todo config set <key> <value>");
+                    return 1;
+                }
+                String key = rest[0];
+                String value = String.join(" ", java.util.Arrays.copyOfRange(rest, 1, rest.length));
+                settings.set(key, value);
+                if (jsonOutput) {
+                    System.out.println(Json.object("event", "set", "key", key));
+                } else {
+                    System.out.println(color("32", "Set") + " " + key + ".");
+                }
+                return 0;
+            }
+            case "unset": {
+                if (rest.length == 0) {
+                    System.err.println("Usage: todo config unset <key>");
+                    return 1;
+                }
+                boolean existed = settings.unset(rest[0]);
+                if (!existed) {
+                    if (jsonOutput) {
+                        System.err.println(Json.object("error", "No such key '" + rest[0] + "'."));
+                    } else {
+                        System.err.println("No such key '" + rest[0] + "'.");
+                    }
+                    return 1;
+                }
+                if (jsonOutput) {
+                    System.out.println(Json.object("event", "unset", "key", rest[0]));
+                } else {
+                    System.out.println(color("31", "Unset") + " " + rest[0] + ".");
+                }
+                return 0;
+            }
+            case "list": {
+                Map<String, String> all = settings.all();
+                if (jsonOutput) {
+                    for (Map.Entry<String, String> e : all.entrySet()) {
+                        System.out.println(Json.object(e.getKey(), e.getValue()));
+                    }
+                } else {
+                    for (Map.Entry<String, String> e : all.entrySet()) {
+                        System.out.println(e.getKey() + "=" + e.getValue());
+                    }
+                }
+                return 0;
+            }
+            default:
+                System.err.println("Unknown 'config' subcommand '" + sub + "'. Use get, set, unset, or list.");
+                return 1;
+        }
+    }
+
+    /** {@code todo auth login/logout/status}: see {@link AuthSession} for what each one actually does. */
+    private static int cmdAuth(String[] args) {
+        if (args.length == 0) {
+            System.err.println("Usage: todo auth login <google|github> | logout | status");
+            return 1;
+        }
+        String sub = args[0].toLowerCase();
+        try {
+            switch (sub) {
+                case "login": {
+                    if (args.length < 2) {
+                        System.err.println("Usage: todo auth login <google|github>");
+                        return 1;
+                    }
+                    OAuthProvider provider = OAuthProvider.fromString(args[1]);
+                    AuthSession.login(provider, Settings.load(), System.out);
+                    return 0;
+                }
+                case "logout": {
+                    boolean wasLoggedIn = AuthSession.logout();
+                    if (jsonOutput) {
+                        System.out.println(Json.object("event", "logout", "wasLoggedIn", wasLoggedIn));
+                    } else {
+                        System.out.println(wasLoggedIn ? "Logged out." : "Not logged in.");
+                    }
+                    return 0;
+                }
+                case "status": {
+                    System.out.println(AuthSession.statusText());
+                    return 0;
+                }
+                default:
+                    System.err.println("Unknown 'auth' subcommand '" + sub + "'. Use login, logout, or status.");
+                    return 1;
+            }
+        } catch (OAuthProvider.AuthException e) {
+            System.err.println("Error: " + e.getMessage());
+            return 1;
+        } catch (IOException e) {
+            System.err.println("Error: " + e.getMessage());
+            return 1;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.err.println("Login interrupted.");
+            return 1;
+        }
+    }
+
     /** Reports a not-found task id, in JSON (to stderr) or plain text as appropriate. */
     private static int reportMissingId(int id) {
         if (jsonOutput) {
@@ -637,6 +816,10 @@ public class Main {
                 "  todo edit <id> [-n|--name \"<name>\"] [-p|--priority <p>] [-d|--due <date>] [--no-due]\n" +
                 "                 [-m|--notes \"<markdown>\"] [--no-notes]\n" +
                 "  todo clear [--done]\n" +
+                "  todo config get <key> | set <key> <value> | unset <key> | list\n" +
+                "  todo auth login <google|github> | logout | status\n" +
+                "  todo privacy\n" +
+                "  todo terms\n" +
                 "  todo gui\n" +
                 "  todo help\n" +
                 "  todo version\n\n" +
@@ -653,6 +836,9 @@ public class Main {
                 "  todo done 2\n" +
                 "  todo edit 2 -p low --no-due -m \"**call back** Tuesday\"\n" +
                 "  todo clear --done\n" +
+                "  todo config set auth.github.clientId <id>  # one-time setup, see docs/oauth-setup.md\n" +
+                "  todo auth login github                     # or: todo auth login google\n" +
+                "  todo auth status\n" +
                 "  todo gui                                   # open the desktop (Swing) GUI\n\n" +
                 "When stdout isn't a terminal (piped/redirected), `list` automatically\n" +
                 "switches to plain, tab-separated, line-delimited output instead of the\n" +
@@ -664,7 +850,11 @@ public class Main {
                 "NO_COLOR unset) -- without color the markup is cleanly stripped rather\n" +
                 "than left as literal '#'/'**' characters. FORCE_COLOR and NO_COLOR\n" +
                 "(https://no-color.org) are honored for notes rendering specifically.\n\n" +
-                "Tasks are saved automatically (atomically) to " + TaskStorage.defaultLocation() + "\n" +
-                "(set TODO_CLI_HOME to store them somewhere else instead).");
+                "Tasks are saved automatically (atomically) to " + AuthSession.currentTaskFile() + "\n" +
+                "(set TODO_CLI_HOME to store them somewhere else instead).\n\n" +
+                "`todo auth login` signs you in with Google or GitHub so a shared machine\n" +
+                "can tell users' task files apart -- it's local identity only, not cloud\n" +
+                "sync. See `todo privacy` / `todo terms` for exactly what that does and\n" +
+                "doesn't mean, and docs/oauth-setup.md for one-time setup.");
     }
 }

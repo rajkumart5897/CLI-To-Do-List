@@ -35,22 +35,20 @@ public class TaskStorage {
     }
 
     /**
-     * Default location: ~/.todo-cli/tasks.csv.
+     * Default (anonymous, not-logged-in) location: {@code ~/.todo-cli/tasks.csv}.
      *
-     * A {@code TODO_CLI_HOME} environment variable overrides the directory
-     * (the file is always named {@code tasks.csv} within it). This exists
-     * mainly for native installers / admin-managed machines that want tasks
-     * stored somewhere other than the invoking user's home directory (a
-     * shared drive, a per-app data folder, etc.) without patching the app;
-     * most people never need to set it.
+     * Delegates to {@link Settings#baseDir()} so the whole app -- tasks,
+     * config, and (when signed in) the per-identity task files under
+     * {@code AuthSession} -- agrees on one base directory and one
+     * {@code TODO_CLI_HOME} override; most people never need to set it.
+     *
+     * This is the file used when nobody is logged in. When {@code todo
+     * auth login} has been run, the actual file in use is instead
+     * {@link AuthSession#currentTaskFile()}, which falls back to this
+     * same path when there's no active session.
      */
     public static Path defaultLocation() {
-        String override = System.getenv("TODO_CLI_HOME");
-        if (override != null && !override.isBlank()) {
-            return Path.of(override, "tasks.csv");
-        }
-        String home = System.getProperty("user.home", ".");
-        return Path.of(home, ".todo-cli", "tasks.csv");
+        return Settings.baseDir().resolve("tasks.csv");
     }
 
     public List<Task> load() throws IOException {

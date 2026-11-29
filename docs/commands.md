@@ -88,6 +88,62 @@ todo clear [--done]
 - `todo clear` — deletes **all** tasks.
 - `todo clear --done` — deletes only tasks marked completed.
 
+### `config`
+
+```
+todo config get <key>
+todo config set <key> <value>
+todo config unset <key>
+todo config list
+```
+
+Generic key/value settings, stored at `~/.todo-cli/config.properties`
+(free-form, like `git config` — any key you want is accepted). Today the
+app itself only reads back `auth.google.clientId`, `auth.google.clientSecret`,
+and `auth.github.clientId` (see `auth` below and
+[oauth-setup.md](oauth-setup.md)), but nothing stops you from using other
+keys purely for your own scripting.
+
+`get` on a key that isn't set exits `1` with no output (so it composes in
+scripts); `list` prints every key, sorted.
+
+### `auth`
+
+```
+todo auth login <google|github>
+todo auth logout
+todo auth status
+```
+
+Signs in with Google or GitHub using the OAuth [Device Authorization
+Grant](https://www.rfc-editor.org/rfc/rfc8628) — the same kind of flow
+you've seen asking you to "go to a URL and enter this code" on a smart TV
+or console. This is **identity only, not cloud sync**: it exists so a
+shared machine can tell two local users' task files apart, nothing more.
+Your tasks are never uploaded anywhere, logged in or not.
+
+- `login` prints a short code and a URL; open it, approve the sign-in,
+  and `todo` picks it up automatically. Requires a one-time setup step
+  first — see [oauth-setup.md](oauth-setup.md) — since this project
+  ships no client id/secret of its own.
+- `logout` clears the local session. Your task file isn't touched; it
+  just stops being the active one until you log back in.
+- `status` shows who (if anyone) is currently signed in, and which task
+  file is active.
+
+See [privacy.md](privacy.md) and [terms.md](terms.md) (also `todo
+privacy` / `todo terms`) for exactly what this does and doesn't mean.
+
+### `privacy`, `terms`
+
+```
+todo privacy
+todo terms
+```
+
+Prints this project's privacy notes / terms, from the binary itself —
+see [privacy.md](privacy.md) / [terms.md](terms.md) for the same text.
+
 ### `gui`
 
 ```
