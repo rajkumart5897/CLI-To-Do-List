@@ -10,12 +10,22 @@ import java.util.List;
 public final class TaskTableModel extends AbstractTableModel {
     private static final String[] COLS = {"", "ID", "Name", "Priority", "Due"};
 
-    private final TaskBoard board;
+    private TaskBoard board;
     private List<Task> rows = List.of();
     private TaskBoard.Filter filter = TaskBoard.Filter.ALL;
 
     public TaskTableModel(TaskBoard board) {
         this.board = board;
+    }
+
+    /**
+     * Points this model at a different board -- e.g. the GUI's account
+     * switching between the anonymous task file and a signed-in
+     * identity's own one. Call {@link #reload()} right after to repaint
+     * the table from it.
+     */
+    public void retarget(TaskBoard newBoard) {
+        this.board = newBoard;
     }
 
     public void setFilter(TaskBoard.Filter f) {

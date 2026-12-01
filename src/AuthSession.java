@@ -156,7 +156,15 @@ public final class AuthSession {
                 .resolve("tasks.csv");
     }
 
-    private static void save(OAuthProvider.Identity identity) throws IOException {
+    /**
+     * Persists {@code identity} as the active session -- the same step
+     * {@link #login} takes after the device flow succeeds. Package-visible
+     * (rather than private) so the GUI's login dialog can finish the same
+     * flow it drives by hand (request code / poll / fetch identity) with
+     * this one identical, already-tested last step, instead of a second
+     * copy of this logic.
+     */
+    static void save(OAuthProvider.Identity identity) throws IOException {
         Properties p = new Properties();
         p.setProperty("provider", identity.provider());
         p.setProperty("id", identity.id());
@@ -179,7 +187,8 @@ public final class AuthSession {
         FilePermissions.restrictToOwner(f);
     }
 
-    private static String describe(OAuthProvider.Identity identity) {
+    /** "Name/email/id (Provider)" -- package-visible so the GUI can show the identical wording {@link #login} and {@link #statusText} print. */
+    static String describe(OAuthProvider.Identity identity) {
         String who = identity.displayName() != null ? identity.displayName()
                 : identity.email() != null ? identity.email()
                 : identity.id();

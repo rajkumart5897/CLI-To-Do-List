@@ -26,7 +26,7 @@ import java.util.Optional;
  * theme change.
  */
 public final class MainWindow {
-    private final TaskBoard board;
+    private TaskBoard board;
     private final JFrame frame;
     private final TaskTableModel tableModel;
     private final JTable table;
@@ -35,6 +35,7 @@ public final class MainWindow {
     private final RoundedTextField searchField;
     private final SegmentedControl<TaskBoard.Filter> filterControl;
     private final SegmentedControl<MaterialTheme.Mode> themeToggle;
+    private final MaterialButton accountButton = MaterialButton.text("Settings");
 
     // Surfaces that restyle() re-colors when the theme changes.
     private final JPanel top = new JPanel(new BorderLayout());
@@ -84,8 +85,7 @@ public final class MainWindow {
         frame.add(buildContent(), BorderLayout.CENTER);
         frame.add(buildStatusBar(), BorderLayout.SOUTH);
 
-        frame.setMinimumSize(new Dimension(780, 440));
-        frame.setSize(960, 600);
+        UiScale.fitToScreen(frame, 960, 600, 780, 440);
         frame.setLocationRelativeTo(null);
 
         installKeyBindings();
@@ -132,6 +132,8 @@ public final class MainWindow {
         rc.insets = new Insets(0, 0, 0, 14);
         right.add(filterControl, rc);
         right.add(searchField, rc);
+        accountButton.addActionListener(e -> openSettings());
+        right.add(accountButton, rc);
         rc.insets = new Insets(0, 0, 0, 0);
         right.add(themeToggle, rc);
 
@@ -353,8 +355,51 @@ public final class MainWindow {
         tableModel.reload();
         long pending = board.getTasks(TaskBoard.Filter.PENDING, TaskBoard.Sort.NONE).size();
         long done = board.getTasks(TaskBoard.Filter.DONE, TaskBoard.Sort.NONE).size();
-        statusLabel.setText(String.format("%d pending · %d completed · %d total      Saved to %s",
-                pending, done, board.size(), AuthSession.currentTaskFile()));
+        Optional<OAuthProvider.Identity> identity = AuthSession.current();
+        String who = identity.map(id -> "Signed in as " + AuthSession.describe(id) + "      ").orElse("");
+        statusLabel.setText(String.format("%s%d pending · %d completed · %d total      Saved to %s",
+                who, pending, done, board.size(), AuthSession.currentTaskFile()));
+        accountButton.setText("⚙ " + identity.map(id -> shortName(id)).orElse("Sign in"));
+    }
+
+    private static String shortName(OAuthProvider.Identity identity) {
+        String who = identity.displayName() != null ? identity.displayName()
+                : identity.email() != null ? identity.email() : identity.id();
+        return who.length() > 16 ? who.substring(0, 15) + "…" : who;
+    }
+
+    /** Opens the Settings screen, landing on Account first if nobody is signed in yet. */
+    private void openSettings() {
+        int initialTab = AuthSession.current().isEmpty() ? SettingsDialog.TAB_ACCOUNT : SettingsDialog.TAB_APPEARANCE;
+        new SettingsDialog(frame, initialTab, this::onAccountChanged).setVisible(true);
+    }
+
+    /**
+     * Called by {@link SettingsDialog} after a sign-in/out actually changed
+     * the active identity: re-points this window at
+     * {@link AuthSession#currentTaskFile()}, same file {@link TodoGui}
+     * would have picked had the app just been (re)started signed in that
+     * way, and reloads the table from it.
+     */
+    private void onAccountChanged() {
+        TaskStorage storage = new TaskStorage(AuthSession.currentTaskFile());
+        TaskBoard newBoard = new TaskBoard(storage);
+        try {
+            newBoard.load();
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(frame, "Could not read tasks for this account:\n" + e.getMessage(),
+                    "Switch account", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        switchBoard(newBoard);
+    }
+
+    /** Points this window at a different board in place -- the table, filter and search stay set up as they were. */
+    private void switchBoard(TaskBoard newBoard) {
+        this.board = newBoard;
+        tableModel.retarget(newBoard);
+        searchField.setText("");
+        refresh();
     }
 
     private void persist() {

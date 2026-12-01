@@ -93,10 +93,14 @@ public final class MaterialTheme {
     public static Color SPLASH_ACCENT;
     private static float shadowScale = 1.0f;
 
-    public static final Font FONT_TITLE = new Font(Font.SANS_SERIF, Font.BOLD, 20);
-    public static final Font FONT_BODY = new Font(Font.SANS_SERIF, Font.PLAIN, 14);
-    public static final Font FONT_BUTTON = new Font(Font.SANS_SERIF, Font.BOLD, 12);
-    public static final Font FONT_CAPTION = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+    // Scaled once through UiScale so text is the right physical size on a
+    // fractional Linux/BSD scale that the JDK itself isn't already
+    // handling (see UiScale/UiScaleConfig); a no-op (the plain size below)
+    // everywhere else.
+    public static final Font FONT_TITLE = UiScale.font(new Font(Font.SANS_SERIF, Font.BOLD, 20));
+    public static final Font FONT_BODY = UiScale.font(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+    public static final Font FONT_BUTTON = UiScale.font(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+    public static final Font FONT_CAPTION = UiScale.font(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
 
     private static final List<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
     private static volatile Mode mode = Mode.SYSTEM;
